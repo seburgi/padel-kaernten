@@ -73,6 +73,13 @@ export const answerOf = (g: Game, email: string) =>
 export const playing = (g: Game) => g.lineup.filter((p) => p.state === "in");
 export const reserves = (g: Game) => g.lineup.filter((p) => p.state === "reserve");
 
+/** Who of those in has still to say they paid their share of a game that
+ * is over: never whoever booked, who paid the venue (Pay.tsx). */
+export const owing = (g: Game) =>
+  g.payDue
+    ? g.lineup.filter((p) => p.state === "in" && !p.paid && p.email !== g.proposedBy.email)
+    : [];
+
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
     switch (e.kind) {
@@ -88,6 +95,10 @@ export function errorText(e: unknown): string {
         return "So viele Plätze gehen nicht: nie weniger, als schon dabei sind, und höchstens acht.";
       case "not-reserve":
         return "Diese Person wartet nicht mehr auf einen Platz.";
+      case "not-due":
+        return "Bezahlt wird erst, wenn das Spiel gebucht und vorbei ist.";
+      case "not-playing":
+        return "Diese Person spielt in diesem Spiel nicht mit.";
     }
   }
   return "Das hat nicht geklappt. Versuch es nochmal.";

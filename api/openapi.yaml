@@ -625,6 +625,9 @@ paths:
     get:
       operationId: listGames
       summary: The coming games of the caller's groups, soonest first
+      description: >-
+        From today on and not cancelled, and the booked games of the last 60
+        days where someone in has still to say they paid (payDue).
       parameters:
         - name: groupId
           in: query
@@ -729,6 +732,35 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/GameAnswer"
+      responses:
+        "200":
+          description: The game.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Game"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/games/{gameId}/paid:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+    put:
+      operationId: setPaid
+      summary: Say someone in paid their share of a game that is over, or take it back
+      description: >-
+        For oneself, or for anyone in by whoever proposed the game (they
+        booked and paid the venue, and never owe). 403 not-allowed for
+        anyone else; 409 not-due while the game is not booked and over, or
+        is from before paying was asked; 409 not-playing for anyone not in
+        and for whoever proposed it.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GamePaid"
       responses:
         "200":
           description: The game.
@@ -1455,6 +1487,11 @@ components:
             in, asked (was in; the game moved and their new answer is
             missing, their place is kept), reserve or out; clients tolerate
             others.
+        paid:
+          type: boolean
+          description: >-
+            True when they said they paid their share, or whoever proposed the
+            game said so for them; absent or false otherwise.
     Game:
       type: object
       required: [id, groupId, groupName, venueId, venueName, court, day, start, minutes, players, state, proposedBy, lineup]
@@ -1519,6 +1556,13 @@ components:
         cancelNote:
           type: string
           description: Why it was cancelled, when whoever proposed it said.
+        payDue:
+          type: boolean
+          description: >-
+            True when the game is booked and over and asks those in, but
+            whoever proposed it, to say they paid their share (paid on each
+            player). Absent or false before that, and for games from before
+            paying was asked.
     GameMoved:
       type: object
       description: The game's last move, absent when it never moved; where and when it was before.
@@ -1655,6 +1699,16 @@ components:
               type: string
             auth:
               type: string
+    GamePaid:
+      type: object
+      required: [email, paid]
+      properties:
+        email:
+          type: string
+          description: Whose share; one's own, or anyone's for whoever proposed the game.
+        paid:
+          type: boolean
+          description: True to say it is paid, false to take it back.
     GameAnswer:
       type: object
       required: [answer]

@@ -17,6 +17,10 @@ export const KIND_TEXT: Record<string, { label: string; note: string }> = {
     note: "Neue Vorschläge, wenn ihr vier seid, Nachrücken, Gebucht und Abgesagt.",
   },
   before: { label: "Am Vortag", note: "Eine Erinnerung am Abend vor deinem gebuchten Spiel." },
+  pay: {
+    label: "Bezahlen",
+    note: "Nach dem Spiel, wenn du deinen Anteil noch nicht bestätigt hast, und für wer gebucht hat, wenn jemand bezahlt hat.",
+  },
   stale: {
     label: "Dein Vorschlag wackelt",
     note: "Wenn deinem Spiel einen Tag vorher noch Leute fehlen.",

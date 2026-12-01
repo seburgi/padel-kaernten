@@ -170,9 +170,35 @@
   (Spiel verschieben, the move sheet); everyone else is told the
   proposer may have booked it and to ask. It never says someone else
   took it. The hourly run tells the proposer once by push (`notify.md`).
+- **Bezahlen** (Seb, 2026-12-01: "nach einem Spiel bestätigen, dass sie
+  ihren Teil bezahlt haben"; `pay.go`, migration 0013): whoever proposed a
+  game books it and pays the venue, so once a booked game is over (its
+  end passed, in Vienna) everyone else who was in says "Ich habe bezahlt"
+  (`PUT /api/v1/games/{gameId}/paid` with their address), and whoever
+  booked may tick anyone in off ("Erhalten") when the money came to them
+  directly, or take either back. `game_players.paid_at` and `paid_by`
+  keep it; the API hands `paid` on each player and `payDue` on the game
+  (`Game.PayDue`: booked, over, and `games.pay`). Their share is the price
+  per head, over the places. Whoever booked never owes; reserves and those
+  out owe nothing. 409 `not-due` before the game is over, `not-playing`
+  for anyone not in or whoever booked; 403 for anyone else.
+  - **Older games**: `games.pay` is false for every game before
+    2026-12-01, settled outside the app, so they ask nothing. The game of
+    2026-11-23 was the exception Seb named (Günther still open); it was
+    set by hand, with his word.
+  - **Where it shows**: on the game, a section Bezahlen (n von m, who paid,
+    the buttons) and the headline "Gespielt · noch offen: …" or "alle
+    haben bezahlt"; an over game shows nothing to answer, book or change
+    any more. On Spielen (Alle and a group) "Bezahlen" (`Owed`) holds
+    every such game the person owes for, with Ich habe bezahlt on the
+    card, and for whoever booked those where someone still owes them;
+    `Upcoming` leaves them out. `GET /api/v1/games` keeps listing a booked
+    game of the last 60 days (`PayDays`) while someone owes for it.
+  - **Push** (`notify.md`): the morning after (9:00 to 21:00), once, to
+    those who still owe; whoever booked hears when someone says they paid.
 - **What happened** (`Service.Changed`): proposed, full, moved up, booked,
-  cancelled, code, moved, court changed, removed and declined, once per
-  write; Mitteilungen tell people (`notify.md`).
+  cancelled, code, moved, court changed, removed, declined and paid, once
+  per write; Mitteilungen tell people (`notify.md`).
 
 ## Deliberately not
 
@@ -201,6 +227,12 @@
   is taken.
 - **Fewer places never push anyone out.** Someone must say Kann doch
   nicht first.
+- **No money in the app, and nothing paid by itself.** The app only keeps
+  who said they paid; how (cash, transfer) is theirs. Nobody but the
+  player and whoever booked ticks a player off, never the app. One
+  reminder only; after 60 days an open game drops out of the lists.
+- **No other payer.** Whoever proposed the game is taken to have booked
+  and paid; when someone else paid the venue, the app does not know.
 
 ## Traps
 

@@ -87,7 +87,10 @@
   to the members who have not answered, drive to the venue and either have
   spans covering the whole game or said nothing that day (with Bin dabei
   and Kann nicht); `before-<game>` from 18:00 to whoever is in a booked
-  game tomorrow; and from 8:00 to 20:00 `fits-<group>-<day>`, the first
+  game tomorrow; `pay-<game>` from 9:00 to 21:00 on a day after a booked
+  game that asks for paying (`games.md`, Bezahlen), to those in who have
+  not said they paid, never whoever booked, once a game ("Hast du schon
+  bezahlt?", their share and to whom); and from 8:00 to 20:00 `fits-<group>-<day>`, the first
   90-minute fit of a group in today and the next two days, to everyone who
   can. A day the group has a game already (proposed or booked, at any
   time) is skipped, and so is anyone who is in a game that day in any
@@ -98,8 +101,10 @@
   the daily cap does the rest.
 - **Kinds** (`notify.Kinds`, Seb 2026-11-04): `game` (proposed, full,
   moved up, booked, code, cancelled, moved, court changed, taken out,
-  declined), `before`, `stale`, `taken`, `fits`, `missing` and
-  `remind`. Each person turns kinds off on the page Mitteilungen, for all
+  declined), `before`, `pay` (the reminder to pay one's share, and
+  whoever booked hearing "Anna hat bezahlt" with who is still open, when
+  someone says it themselves; Seb 2026-12-01), `stale`, `taken`, `fits`,
+  `missing` and `remind`. Each person turns kinds off on the page Mitteilungen, for all
   their browsers (`push_off`, migration 0009; `GET /api/v1/push/kinds`,
   `PUT /api/v1/push/kinds/{kind}`); no row means on. `Deliver` leaves out
   whoever turned the message's kind off; a message without a kind (a task

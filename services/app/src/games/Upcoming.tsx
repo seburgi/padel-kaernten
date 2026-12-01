@@ -8,7 +8,9 @@ import { TakenMark } from "./Taken";
 import { answerOf, dayLabel, euros, playing, span, useGames, useMe } from "./games";
 
 export function Upcoming({ group }: { group?: number }) {
-  const all = useGames(group);
+  const fetched = useGames(group);
+  // A game over that waits for paying is under Bezahlen (Pay.tsx), not here.
+  const all = { ...fetched, data: fetched.data?.filter((g) => !g.payDue) };
   const me = useMe();
   const email = me.data?.email;
   const mine = (s: string) => s === "in" || s === "reserve";
@@ -34,7 +36,7 @@ export function Upcoming({ group }: { group?: number }) {
       {all.isError && (
         <div className={`${card} p-4`} role="alert">
           <p className="mb-3">Die Spiele konnten nicht geladen werden.</p>
-          <button type="button" className={quiet} onClick={() => void all.refetch()}>
+          <button type="button" className={quiet} onClick={() => void fetched.refetch()}>
             Nochmal versuchen
           </button>
         </div>

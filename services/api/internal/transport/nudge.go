@@ -31,6 +31,10 @@ const (
 	TakenUntil = 22
 	// FitsDays is how far ahead a new fit is told of: today and two more.
 	FitsDays = 3
+	// PayFrom and PayUntil are the hours the reminder to pay one's share
+	// goes out, from the day after the game.
+	PayFrom  = 9
+	PayUntil = 21
 )
 
 // nudgeTask is POST /nudge, Cloud Scheduler every hour (Seb, 2026-11-04,
@@ -43,7 +47,9 @@ const (
 //     latest snapshot shows taken (games.Taken);
 //   - before: from 18:00, whoever plays a booked game tomorrow;
 //   - fits: from 8:00 to 20:00, a new 90-minute time in the next three days
-//     when four of a group can and a court is free, to those who can.
+//     when four of a group can and a court is free, to those who can;
+//   - pay: from 9:00 to 21:00 on a day after a booked game, those in who
+//     have not said they paid their share, once a game.
 //
 // Only the scheduler's account may call it.
 func (h *Handler) nudgeTask(w http.ResponseWriter, r *http.Request) {
@@ -64,12 +70,18 @@ func (h *Handler) nudgeTask(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = n.fits(ahead)
 	}
+	if err == nil {
+		var owed []games.Game
+		if owed, err = h.Games.Owed(ctx); err == nil {
+			err = n.pay(owed)
+		}
+	}
 	if err != nil {
 		h.internal(w, r, "nudging", err)
 		return
 	}
 	h.Log.InfoContext(ctx, "nudged", "stale", n.sent["stale"], "taken", n.sent["taken"], "missing", n.sent["missing"],
-		"before", n.sent["before"], "fits", n.sent["fits"])
+		"before", n.sent["before"], "fits", n.sent["fits"], "pay", n.sent["pay"])
 	writeJSON(w, http.StatusOK, n.sent)
 }
 
@@ -176,6 +188,49 @@ func (n *nudger) games(ahead []games.Game) error {
 		}
 	}
 	return nil
+}
+
+// pay reminds those in a game that is over who have not said they paid
+// their share (Seb, 2026-12-01), once a game, from PayFrom to PayUntil on a
+// day after it: the evening of the game itself is left alone. Whoever
+// booked is never asked; they paid the venue.
+func (n *nudger) pay(owed []games.Game) error {
+	hour := n.w.NotBefore / 60
+	if hour < PayFrom || hour >= PayUntil {
+		return nil
+	}
+	for _, g := range owed {
+		if g.Day >= n.w.Today {
+			continue
+		}
+		grp, err := n.group(g.GroupID)
+		if err != nil {
+			return err
+		}
+		body := fmt.Sprintf("%s in %s: ", whenText(g.Day, g.Start), g.VenueName)
+		if _, each := euros(g.PriceCents, g.Players); each != nil {
+			body += fmt.Sprintf("dein Anteil von %s geht an %s.", euroText(each.Amount), displayName(names(grp), g.ProposedBy))
+		} else {
+			body += fmt.Sprintf("dein Anteil geht an %s.", displayName(names(grp), g.ProposedBy))
+		}
+		body += " Schon bezahlt? Dann bestätige es im Spiel."
+		err = n.send(notify.KindPay, fmt.Sprintf("pay-%d", g.ID), notify.Message{
+			To: games.Owing(g), Title: "Hast du schon bezahlt?", Body: body,
+			URL: fmt.Sprintf("/games/%d", g.ID), Tag: fmt.Sprintf("game-%d", g.ID),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// euroText is "12,75 €" or "13 €".
+func euroText(cents int) string {
+	if cents%100 == 0 {
+		return fmt.Sprintf("%d €", cents/100)
+	}
+	return fmt.Sprintf("%d,%02d €", cents/100, cents%100)
 }
 
 // taken tells whoever proposed g, once, that the latest snapshot shows its

@@ -22,6 +22,7 @@ import { Fits } from "./games/Fits";
 import { Game } from "./games/Game";
 import { Upcoming } from "./games/Upcoming";
 import { Propose } from "./games/Propose";
+import { Owed } from "./games/Pay";
 import { Waiting, WaitingCount } from "./games/Waiting";
 import { GroupSettings } from "./groups/Group";
 import { Groups, NewGroup } from "./groups/Groups";
@@ -85,6 +86,7 @@ export function App() {
     games: (
       <>
         <PushCard where="play" />
+        <Owed />
         <Upcoming />
         <BestFits />
       </>
@@ -95,6 +97,7 @@ export function App() {
         <>
           <WhoCanLink group={id} />
           <Waiting group={id} />
+          <Owed group={id} />
           <Upcoming key={id} group={id} />
         </>
       ),

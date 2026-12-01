@@ -553,7 +553,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The coming games of the caller's groups, soonest first */
+    /**
+     * The coming games of the caller's groups, soonest first
+     * @description From today on and not cancelled, and the booked games of the last 60 days where someone in has still to say they paid (payDue).
+     */
     get: operations["listGames"];
     put?: never;
     post?: never;
@@ -620,6 +623,28 @@ export interface paths {
     get?: never;
     /** Say yes (in) or no (out); a yes when it is full makes a reserve */
     put: operations["answerGame"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/games/{gameId}/paid": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Say someone in paid their share of a game that is over, or take it back
+     * @description For oneself, or for anyone in by whoever proposed the game (they booked and paid the venue, and never owe). 403 not-allowed for anyone else; 409 not-due while the game is not booked and over, or is from before paying was asked; 409 not-playing for anyone not in and for whoever proposed it.
+     */
+    put: operations["setPaid"];
     post?: never;
     delete?: never;
     options?: never;
@@ -1012,6 +1037,8 @@ export interface components {
       name: string;
       /** @description in, asked (was in; the game moved and their new answer is missing, their place is kept), reserve or out; clients tolerate others. */
       state: string;
+      /** @description True when they said they paid their share, or whoever proposed the game said so for them; absent or false otherwise. */
+      paid?: boolean;
     };
     Game: {
       /** Format: int64 */
@@ -1044,6 +1071,8 @@ export interface components {
       change?: components["schemas"]["GameMoved"];
       /** @description Why it was cancelled, when whoever proposed it said. */
       cancelNote?: string;
+      /** @description True when the game is booked and over and asks those in, but whoever proposed it, to say they paid their share (paid on each player). Absent or false before that, and for games from before paying was asked. */
+      payDue?: boolean;
     };
     /** @description The game's last move, absent when it never moved; where and when it was before. */
     GameMoved: {
@@ -1116,6 +1145,12 @@ export interface components {
         p256dh: string;
         auth: string;
       };
+    };
+    GamePaid: {
+      /** @description Whose share; one's own, or anyone's for whoever proposed the game. */
+      email: string;
+      /** @description True to say it is paid, false to take it back. */
+      paid: boolean;
     };
     GameAnswer: {
       /** @description in or out. */
@@ -2009,6 +2044,36 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["GameAnswer"];
+      };
+    };
+    responses: {
+      /** @description The game. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Game"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  setPaid: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID the client mints; a retry sends it again (standards/api/idempotency.md). */
+        "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GamePaid"];
       };
     };
     responses: {

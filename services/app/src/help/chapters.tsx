@@ -248,6 +248,13 @@ export const CHAPTERS: Chapter[] = [
           dazuschreiben.
         </p>
         <p>
+          Nach dem Spiel gibt jeder seinen Anteil an die Person, die gebucht und bezahlt hat, und
+          tippt im Spiel oder auf Spielen unter {b("Bezahlen")} auf {b("Ich habe bezahlt")}. Im
+          Spiel steht, wer schon bezahlt hat und wer noch offen ist. Wer gebucht hat, kann Leute mit{" "}
+          {b("Erhalten")} selbst abhaken. Wer am Morgen danach noch offen ist, bekommt eine
+          Erinnerung.
+        </p>
+        <p>
           Bei {b("Alle")} steht unter Spielen ganz oben {b("Wartet auf dich")}: Spiele, auf die du
           noch nicht geantwortet hast, mit {b("Bin dabei")} und {b("Kann nicht")} gleich auf der
           Karte, und Einladungen in Gruppen. Darunter {b("Deine nächsten Spiele")}, bei denen du

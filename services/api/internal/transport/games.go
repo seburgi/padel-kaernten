@@ -448,6 +448,21 @@ func (h *Handler) AnswerGame(w http.ResponseWriter, r *http.Request, id gen.Game
 	h.answerGame(w, r, http.StatusOK, email, g, err)
 }
 
+// SetPaid says someone in paid their share of a game that is over, or
+// takes it back: oneself, or anyone for whoever proposed the game.
+func (h *Handler) SetPaid(w http.ResponseWriter, r *http.Request, id gen.GameId, params gen.SetPaidParams) {
+	email, ok := h.person(w, r)
+	if !ok {
+		return
+	}
+	var body gen.GamePaid
+	if !decode(w, r, &body) {
+		return
+	}
+	g, err := h.Games.Paid(r.Context(), email, params.IdempotencyKey.String(), id, strings.ToLower(body.Email), body.Paid)
+	h.answerGame(w, r, http.StatusOK, email, g, err)
+}
+
 func (h *Handler) answerGame(w http.ResponseWriter, r *http.Request, status int, viewer string, g games.Game, err error) {
 	if err != nil {
 		h.gameError(w, r, err)
@@ -485,7 +500,16 @@ func gameOut(g games.Game, grp groups.Group, venues []games.Venue, w games.Windo
 		out.CourtTaken = &taken
 	}
 	for _, p := range g.Lineup {
-		out.Lineup = append(out.Lineup, gen.Player{Email: p.Email, Name: name[p.Email], State: p.State})
+		gp := gen.Player{Email: p.Email, Name: name[p.Email], State: p.State}
+		if p.PaidAt != nil {
+			paid := true
+			gp.Paid = &paid
+		}
+		out.Lineup = append(out.Lineup, gp)
+	}
+	if g.PayDue(w) {
+		due := true
+		out.PayDue = &due
 	}
 	if c := g.Change; c != nil {
 		out.Change = &gen.GameMoved{At: c.At.UTC(), Day: date(c.Day), Start: c.Start, Minutes: c.Minutes,
@@ -519,6 +543,8 @@ func (h *Handler) gameError(w http.ResponseWriter, r *http.Request, err error) {
 		problem.Write(w, problem.New(http.StatusConflict, "day-taken", "The group has another game that day", ""))
 	case errors.Is(err, games.ErrNotPlaying):
 		problem.Write(w, problem.New(http.StatusConflict, "not-playing", "Nobody of that address is in the game", ""))
+	case errors.Is(err, games.ErrNotDue):
+		problem.Write(w, problem.New(http.StatusConflict, "not-due", "The game asks nobody to pay now", ""))
 	case errors.Is(err, games.ErrClosed):
 		problem.Write(w, problem.New(http.StatusConflict, "game-closed", "The game is cancelled or over", ""))
 	case errors.Is(err, idempotency.ErrKeyReused):

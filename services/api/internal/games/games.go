@@ -74,6 +74,9 @@ type Player struct {
 	Email      string
 	State      string
 	AnsweredAt time.Time
+	// PaidAt is when they said they paid their share, or whoever booked
+	// said so for them; nil while it is open.
+	PaidAt *time.Time
 }
 
 // Game is a proposed game and who answered.
@@ -100,6 +103,9 @@ type Game struct {
 	Change *Change
 	// CancelNote is why it was cancelled, when they said.
 	CancelNote string
+	// Pay is whether the game asks those in to say they paid their share
+	// once it is over; games before this existed do not (pay.go).
+	Pay bool
 }
 
 // Change is where and when a game was before its last move, and the note
@@ -216,7 +222,7 @@ const columns = `g.id, g.group_id, g.venue_id, g.venue_name, g.court, to_char(g.
 	g.start_min, g.minutes, g.players, g.price_cents, g.state, g.proposed_by, g.created_at, g.booked_at,
 	coalesce(g.code, ''), g.changed_at, coalesce(g.change_note, ''), coalesce(to_char(g.before_day, 'YYYY-MM-DD'), ''),
 	coalesce(g.before_start, 0), coalesce(g.before_minutes, 0), coalesce(g.before_venue_name, ''),
-	coalesce(g.before_court, ''), coalesce(g.cancel_note, '')`
+	coalesce(g.before_court, ''), coalesce(g.cancel_note, ''), g.pay`
 
 func scan(row pgx.Row) (Game, error) {
 	var g Game
@@ -224,7 +230,7 @@ func scan(row pgx.Row) (Game, error) {
 	var at *time.Time
 	err := row.Scan(&g.ID, &g.GroupID, &g.VenueID, &g.VenueName, &g.Court, &g.Day, &g.Start, &g.Minutes,
 		&g.Players, &g.PriceCents, &g.State, &g.ProposedBy, &g.CreatedAt, &g.BookedAt, &g.Code,
-		&at, &c.Note, &c.Day, &c.Start, &c.Minutes, &c.VenueName, &c.Court, &g.CancelNote)
+		&at, &c.Note, &c.Day, &c.Start, &c.Minutes, &c.VenueName, &c.Court, &g.CancelNote, &g.Pay)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Game{}, ErrNotFound
 	}
@@ -242,13 +248,13 @@ type querier interface {
 
 func lineup(ctx context.Context, q querier, g *Game) error {
 	rows, err := q.Query(ctx,
-		`SELECT email, state, answered_at FROM game_players WHERE game_id = $1 ORDER BY answered_at, email`, g.ID)
+		`SELECT email, state, answered_at, paid_at FROM game_players WHERE game_id = $1 ORDER BY answered_at, email`, g.ID)
 	if err != nil {
 		return err
 	}
 	g.Lineup, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Player, error) {
 		var p Player
-		return p, r.Scan(&p.Email, &p.State, &p.AnsweredAt)
+		return p, r.Scan(&p.Email, &p.State, &p.AnsweredAt, &p.PaidAt)
 	})
 	return err
 }
@@ -268,15 +274,16 @@ func (s *Service) Get(ctx context.Context, viewer string, id int64) (Game, error
 }
 
 // Upcoming are the games of viewer's groups from today on that are not
-// cancelled, soonest first; group 0 means every group.
+// cancelled, and the past ones of the last PayDays days where someone has
+// still to pay (pay.go), soonest first; group 0 means every group.
 func (s *Service) Upcoming(ctx context.Context, viewer string, group int64) ([]Game, error) {
 	today := s.Window().Today
 	var out []Game
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+columns+` FROM games g
 			JOIN game_visibility v ON v.game_id = g.id AND v.viewer = $1
-			WHERE g.day >= $2::date AND g.state <> 'cancelled' AND ($3 = 0 OR g.group_id = $3)
-			ORDER BY g.day, g.start_min, g.id`, viewer, today, group)
+			WHERE (g.day >= $2::date AND g.state <> 'cancelled' OR `+owing+`) AND ($3 = 0 OR g.group_id = $3)
+			ORDER BY g.day, g.start_min, g.id`, viewer, today, group, PayDays)
 		if err != nil {
 			return err
 		}

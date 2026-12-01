@@ -18,6 +18,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   names,
+  owing,
   playing,
   reserves,
   shown,
@@ -28,6 +29,7 @@ import { Seats } from "./Seats";
 import { TakenNote } from "./Taken";
 import { ChangeSheets, MovedNote, type Step } from "./Change";
 import { PageHead } from "../PageHead";
+import { PaySection } from "./Pay";
 
 const STATE: Record<string, string> = {
   proposed: "Vorgeschlagen",
@@ -167,7 +169,8 @@ export function Game({ notify }: { notify?: ReactNode }) {
   const email = me.data?.email ?? "";
   const mine = g.lineup.find((p) => p.email === email)?.state;
   const proposer = g.proposedBy.email === email;
-  const open = g.state !== "cancelled";
+  // Over and waiting for paying: nothing to answer or change any more.
+  const open = g.state !== "cancelled" && !g.payDue;
   const ins = playing(g);
   const asked = g.lineup.filter((p) => p.state === "asked");
   const res = reserves(g);
@@ -177,8 +180,12 @@ export function Game({ notify }: { notify?: ReactNode }) {
   const full = ins.length >= g.players;
   const could = byTime(g, silent, times.data?.members);
   const booker = proposer ? "Du buchst" : `${shown(g.proposedBy)} bucht`;
-  const headline =
-    g.state === "booked"
+  const unpaid = owing(g);
+  const headline = g.payDue
+    ? unpaid.length === 0
+      ? "Gespielt · alle haben bezahlt"
+      : `Gespielt · noch offen: ${names(unpaid)}`
+    : g.state === "booked"
       ? "Gebucht"
       : g.state === "cancelled"
         ? "Abgesagt"
@@ -246,14 +253,17 @@ export function Game({ notify }: { notify?: ReactNode }) {
           </p>
         )}
       </div>
-      <CodeCard
-        g={g}
-        proposer={proposer}
-        onEdit={() => {
-          saveCode.reset();
-          setCodeSheet("edit");
-        }}
-      />
+      <PaySection g={g} email={email} />
+      {!g.payDue && (
+        <CodeCard
+          g={g}
+          proposer={proposer}
+          onEdit={() => {
+            saveCode.reset();
+            setCodeSheet("edit");
+          }}
+        />
+      )}
 
       {open && (
         <section className="mb-4" aria-labelledby="next">

@@ -196,6 +196,20 @@ func gameMessage(e games.Event, grp groups.Group) (notify.Message, bool) {
 		to = []string{e.Who}
 		m.Title = "Nicht mehr dabei: " + when
 		m.Body = fmt.Sprintf("%s hat dich aus dem Spiel in %s genommen.", who(g.ProposedBy), g.VenueName)
+	case games.EventPaid:
+		to = []string{g.ProposedBy}
+		m.Kind = notify.KindPay
+		m.Title = who(e.Who) + " hat bezahlt"
+		m.Body = fmt.Sprintf("Spiel %s in %s.", when, g.VenueName)
+		if open := games.Owing(g); len(open) > 0 {
+			ns := make([]string, 0, len(open))
+			for _, o := range open {
+				ns = append(ns, who(o))
+			}
+			m.Body += " Noch offen: " + strings.Join(ns, ", ") + "."
+		} else {
+			m.Body += " Damit haben alle bezahlt."
+		}
 	case games.EventDeclined:
 		to = []string{g.ProposedBy}
 		m.Title = "Kann nicht: " + when
