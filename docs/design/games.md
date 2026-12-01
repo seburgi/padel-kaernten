@@ -183,9 +183,8 @@
   out owe nothing. 409 `not-due` before the game is over, `not-playing`
   for anyone not in or whoever booked; 403 for anyone else.
   - **Older games**: `games.pay` is false for every game before
-    2026-12-01, settled outside the app, so they ask nothing. The game of
-    2026-11-23 was the exception Seb named (Günther still open); it was
-    set by hand, with his word.
+    2026-12-01, settled outside the app, so they ask nothing (Seb,
+    2026-12-01: what is still open from before is settled directly).
   - **Where it shows**: on the game, a section Bezahlen (n von m, who paid,
     the buttons) and the headline "Gespielt · noch offen: …" or "alle
     haben bezahlt"; an over game shows nothing to answer, book or change
