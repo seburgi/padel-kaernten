@@ -70,7 +70,10 @@
   own proposed games (`canBook`): it shows what Padel Ten's form would
   book with his login, and "Jetzt buchen" books it from his Spielguthaben
   and marks it Gebucht, never within 24 hours of the game
-  (`booking-sites.md`).
+  (`booking-sites.md`). On his booked games there, "Bei Padel Ten
+  stornieren" (`canCancel`) cancels the reservation and sets the game
+  back to proposed (`Service.Unbook`, event `unbooked`: no longer booked,
+  no code, who is in stays in), also never within 24 hours.
 - **Access code** (Seb, 2026-11-19; `games.code`, migration 0011): some
   venues, like Padel Ten, send a code to type in at the door. Whoever
   proposed the game enters it in the sheet that "Gebucht" opens (`PATCH`
@@ -200,7 +203,7 @@
   - **Push** (`notify.md`): the morning after (9:00 to 21:00), once, to
     those who still owe; whoever booked hears when someone says they paid.
 - **What happened** (`Service.Changed`): proposed, full, moved up, booked,
-  cancelled, code, moved, court changed, removed, declined and paid, once
+  unbooked, cancelled, code, moved, court changed, removed, declined and paid, once
   per write; Mitteilungen tell people (`notify.md`).
 
 ## Deliberately not

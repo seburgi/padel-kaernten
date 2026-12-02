@@ -200,14 +200,19 @@ describe("Bei Padel Ten buchen", () => {
 });
 
 describe("Bei Padel Ten stornieren", () => {
-  function openBooked(cancel: (sent: Sent) => Response, calls: Sent[] = []) {
+  function openBooked(
+    cancelPreview: (sent: Sent) => Response,
+    calls: Sent[] = [],
+    cancel: (sent: Sent) => Response = () => answer(500),
+  ) {
     serve(
       {
         "GET /api/v1/me": () => answer(200, seb),
         "GET /api/v1/games/7": () => answer(200, proposed({ state: "booked", canCancel: true })),
         "GET /api/v1/groups/1": () => answer(200, group),
         "GET /api/v1/groups/1/availability": () => answer(200, { members: [] }),
-        "POST /api/v1/games/7/booking/cancel/preview": cancel,
+        "POST /api/v1/games/7/booking/cancel/preview": cancelPreview,
+        "POST /api/v1/games/7/booking/cancel": cancel,
       },
       calls,
     );
@@ -219,18 +224,70 @@ describe("Bei Padel Ten stornieren", () => {
     );
   }
 
-  it("looks up Seb's reservation and cancels nothing yet", async () => {
+  it("finds Seb's reservation and cancels it", async () => {
     const calls: Sent[] = [];
-    openBooked(() => answer(200, { found: true, cancellable: false }), calls);
+    openBooked(
+      () => answer(200, { found: true, cancellable: true }),
+      calls,
+      () => answer(200, proposed({ canBook: true })),
+    );
     await userEvent.click(await screen.findByRole("button", { name: "Bei Padel Ten stornieren" }));
     expect(await screen.findByText(/hat den Platz für diese Zeit reserviert/)).toBeInTheDocument();
-    expect(screen.getByText(/Stornieren über die App kommt gleich/)).toBeInTheDocument();
-    expect(calls.filter((c) => c.url.pathname.includes("cancel"))).toHaveLength(1);
-    await userEvent.click(screen.getByRole("button", { name: "Schließen" }));
-    expect(screen.queryByText(/reserviert/)).toBeNull();
+    expect(screen.getByText(/wieder als Vorschlag/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Jetzt stornieren" }));
+    await waitFor(() => expect(screen.queryByText(/reserviert/)).toBeNull());
+    const cancel = calls.find((c) => c.url.pathname === "/api/v1/games/7/booking/cancel");
+    expect(cancel?.headers.get("Idempotency-Key")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Bei Padel Ten buchen" })).toBeInTheDocument();
   });
 
-  it("says when there is no reservation, or Padel Ten fails", async () => {
+  it("does not cancel within 24 hours, or without a reservation", async () => {
+    const { unmount } = openBooked(() => answer(200, { found: true, cancellable: false }));
+    await userEvent.click(await screen.findByRole("button", { name: "Bei Padel Ten stornieren" }));
+    expect(await screen.findByText(/Weniger als 24 Stunden/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Jetzt stornieren" })).toBeNull();
+    unmount();
+    openBooked(() => answer(200, { found: false, cancellable: false }));
+    await userEvent.click(await screen.findByRole("button", { name: "Bei Padel Ten stornieren" }));
+    expect(await screen.findByText(/keine Reservierung/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Jetzt stornieren" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Schließen" }));
+  });
+
+  it("tells why a cancel failed", async () => {
+    let n = 0;
+    const answers = [
+      problemOf(502, "booking-site", "Zu spät"),
+      problemOf(502, "booking-site"),
+      problemOf(409, "too-late"),
+      problemOf(409, "no-reservation"),
+      problemOf(409, "booking-off"),
+      problemOf(500, "internal"),
+    ];
+    for (const text of [
+      "Padel Ten sagt: Zu spät",
+      "Padel Ten hat das Stornieren nicht angenommen.",
+      "Weniger als 24 Stunden vor dem Spiel storniert die App nicht mehr.",
+      "Bei Padel Ten finde ich für diese Zeit keine Reservierung.",
+      "Dieses Spiel kann die App nicht stornieren.",
+      /Ob storniert wurde, ist unklar/,
+    ]) {
+      const { unmount } = openBooked(
+        () => answer(200, { found: true, cancellable: true }),
+        [],
+        () => answers[n++]!,
+      );
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Bei Padel Ten stornieren" }),
+      );
+      await userEvent.click(await screen.findByRole("button", { name: "Jetzt stornieren" }));
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Jetzt stornieren" })).toBeNull();
+      unmount();
+    }
+  });
+
+  it("says when Padel Ten fails, and asks again", async () => {
     let n = 0;
     openBooked(() => {
       n++;

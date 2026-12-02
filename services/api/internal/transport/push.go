@@ -162,6 +162,10 @@ func gameMessage(e games.Event, grp groups.Group) (notify.Message, bool) {
 		if g.Code != "" {
 			m.Body += " Den Zugangscode findest du im Spiel."
 		}
+	case games.EventUnbooked:
+		to = lineup(g, games.In, games.Reserve)
+		m.Title = "Nicht mehr gebucht: " + when
+		m.Body = fmt.Sprintf("%s hat den Platz in %s storniert. Das Spiel steht wieder als Vorschlag.", who(g.ProposedBy), g.VenueName)
 	case games.EventCode:
 		// Never the code itself: a Mitteilung shows on a locked phone.
 		to = lineup(g, games.In, games.Reserve)

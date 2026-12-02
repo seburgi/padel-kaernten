@@ -677,6 +677,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/games/{gameId}/booking/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cancel the game's reservation at the venue with the owner's login, and set the game back to proposed
+     * @description Only the owner, on a booked game they proposed at a venue the app books at (canCancel), and only when it starts more than 24 hours from now (until then the venue refunds in full as Spielguthaben; Seb, 2026-12-02). Finds and opens the reservation as the preview does, sends its Stornieren button without a note, and on success sets the game back to proposed (no longer booked, no access code), which tells those in. 403 not-allowed for anyone else; 409 booking-off as for the preview; 409 too-late within 24 hours; 409 no-reservation when the venue has none there for the owner; 502 booking-site when the site refuses, with its own words in detail.
+     */
+    post: operations["cancelBooking"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/games/{gameId}/players/me": {
     parameters: {
       query?: never;
@@ -1161,7 +1183,7 @@ export interface components {
     CancelPreview: {
       /** @description Whether the venue has the court reserved from the game's start. */
       found: boolean;
-      /** @description Whether the app would cancel it now; false while cancelling from the app is not built. */
+      /** @description Whether the app would cancel it now: the reservation shows its Stornieren button and the game starts more than 24 hours from now. */
       cancellable: boolean;
     };
     /** @description What the venue's booking form would book, read with the owner's login. Nothing is booked. Prices, credit, notes and options are the site's own words. */
@@ -2197,6 +2219,32 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CancelPreview"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  cancelBooking: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID the client mints; a retry sends it again (standards/api/idempotency.md). */
+        "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The game, proposed again. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Game"];
         };
       };
       default: components["responses"]["Problem"];

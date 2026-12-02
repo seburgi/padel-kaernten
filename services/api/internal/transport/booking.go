@@ -22,6 +22,7 @@ type Booker interface {
 	PreviewETennis(ctx context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Preview, error)
 	BookETennis(ctx context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Booked, error)
 	PreviewCancelETennis(ctx context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.CancelPreview, error)
+	CancelETennis(ctx context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Cancelled, error)
 }
 
 // Ahead is how long before a game the app still books it: Padel Ten
@@ -132,13 +133,46 @@ func (h *Handler) PreviewCancel(w http.ResponseWriter, r *http.Request, id gen.G
 		h.siteProblem(w, r, g, "cancel preview failed", err)
 		return
 	}
-	h.Log.InfoContext(r.Context(), "cancel preview", "game", g.ID, "found", p.Found, "id", p.ID, "clues", p.Clues)
-	writeJSON(w, http.StatusOK, gen.CancelPreview{Found: p.Found, Cancellable: false})
+	h.Log.InfoContext(r.Context(), "cancel preview", "game", g.ID, "found", p.Found, "id", p.ID, "cancellable", p.Cancellable, "clues", p.Clues)
+	writeJSON(w, http.StatusOK, gen.CancelPreview{Found: p.Found, Cancellable: p.Found && p.Cancellable && h.inTime(g)})
+}
+
+// CancelBooking cancels the game's reservation at the venue with the
+// owner's login and sets the game back to proposed.
+func (h *Handler) CancelBooking(w http.ResponseWriter, r *http.Request, id gen.GameId, params gen.CancelBookingParams) {
+	email, ok := h.person(w, r)
+	if !ok {
+		return
+	}
+	g, ok := h.cancellable(w, r, email, id)
+	if !ok {
+		return
+	}
+	if !h.inTime(g) {
+		problem.Write(w, problem.New(http.StatusConflict, "too-late", "Less than 24 hours before the game",
+			"Padel Ten refunds in full only until 24 hours before; cancel on its own page."))
+		return
+	}
+	done, err := h.Booking.Site.CancelETennis(r.Context(), g.VenueID, g.Court, g.Day, g.Start, g.Minutes, h.Booking.Login)
+	if err != nil {
+		h.siteProblem(w, r, g, "cancel failed", err)
+		return
+	}
+	h.Log.InfoContext(r.Context(), "cancelled at the venue", "game", g.ID, "venue", g.VenueID, "said", done.Message)
+	back, err := h.Games.Unbook(r.Context(), email, params.IdempotencyKey.String(), id)
+	if err != nil {
+		h.Log.ErrorContext(r.Context(), "cancelled at the venue but not set back", "game", g.ID, "error", err)
+	}
+	h.answerGame(w, r, http.StatusOK, email, back, err)
 }
 
 // siteProblem answers a booking site's failure.
 func (h *Handler) siteProblem(w http.ResponseWriter, r *http.Request, g games.Game, what string, err error) {
 	var site *sites.SiteError
+	if errors.Is(err, sites.ErrNoReservation) {
+		problem.Write(w, problem.New(http.StatusConflict, "no-reservation", "The venue has no reservation there", ""))
+		return
+	}
 	if errors.Is(err, sites.ErrSlotGone) {
 		problem.Write(w, problem.New(http.StatusConflict, "court-gone", "The court is no longer free", siteWords(site, err)))
 		return

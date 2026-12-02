@@ -173,6 +173,9 @@ const (
 	EventRemoved = "removed"
 	// EventDeclined is someone who was asked again saying no.
 	EventDeclined = "declined"
+	// EventUnbooked is a booked game whose booking at the venue was
+	// cancelled: it is proposed again.
+	EventUnbooked = "unbooked"
 )
 
 // Event is something people may want to hear of: Game as it is after,
@@ -569,6 +572,25 @@ func (s *Service) SetState(ctx context.Context, who, key string, id int64, state
 			kind = EventCancelled
 		}
 		return []Event{{Kind: kind, Who: who}}, nil
+	})
+}
+
+// Unbook sets a booked game back to proposed once its booking at the
+// venue is cancelled: no longer booked, no access code; who is in stays
+// in. Only whoever proposed it may (Seb, 2026-12-02: cancelling at Padel
+// Ten from the app). ErrClosed unless it is booked.
+func (s *Service) Unbook(ctx context.Context, who, key string, id int64) (Game, error) {
+	return s.write(ctx, who, key, "game-unbook", id, nil, func(tx pgx.Tx, g Game) ([]Event, error) {
+		if g.ProposedBy != who {
+			return nil, ErrForbidden
+		}
+		if g.State != Booked {
+			return nil, ErrClosed
+		}
+		if _, err := tx.Exec(ctx, `UPDATE games SET state = 'proposed', booked_at = NULL, code = NULL WHERE id = $1`, id); err != nil {
+			return nil, err
+		}
+		return []Event{{Kind: EventUnbooked, Who: who}}, nil
 	})
 }
 

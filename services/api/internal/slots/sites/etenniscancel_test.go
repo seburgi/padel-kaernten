@@ -18,14 +18,15 @@ $(".storno").on("click", function() { $.post("/ajax/reservation/delete", {id: ri
 <a href="/meine-reservierungen">Meine Reservierungen</a><a href="/impressum">Impressum</a><a href="#!">x</a>
 <div class="calendar" data-prid="7" data-aid="">`,
 		init: `{"success":1,"modal":"reservation-show","html":` + quote(`<div id="reservation-show"><p>Seb Burgstaller</p>
-<a id="reservation-delete" class="ajax-modal btn" data-path="reservation/delete" data-id="17020572" data-name="Seb Burgstaller" data-confirmtext="Wirklich stornieren?">Stornieren</a>
+<a class="sendPin ajax-modal" data-confirmText="E-Mail an seb@example.at senden?" data-id="17020572" data-path="reservation/sendPin">PIN</a>
+<a href="#!" id="reservation-delete" data-promptanswer="" data-promptText="Du kannst eine Anmerkung hinzufügen" class="ajax-modal red btn right" data-id="17020572" data-path="reservation/delete" data-name="Seb Burgstaller">Stornieren</a>
 <script>$("#x").on("click", function(){ $.post("/ajax/reservation/refund", {}); });
 var y = 2;</script></div>`) + `}`}
 	c := &Client{HTTP: &http.Client{Transport: f}}
 	l := Login{Username: "seb", Password: "x"}
 	p, err := c.PreviewCancelETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 20*60, 60, l)
 	clues := strings.Join(p.Clues, "\n")
-	if err != nil || !p.Found {
+	if err != nil || !p.Found || !p.Cancellable {
 		t.Fatalf("20:00: %+v %v", p, err)
 	}
 	for _, want := range []string{
@@ -36,7 +37,8 @@ var y = 2;</script></div>`) + `}`}
 		`src: /js/res.js`,
 		`link: /meine-reservierungen`,
 		`show: success=true modal="reservation-show" error="" msg=""`,
-		`show button: a id="reservation-delete" class="ajax-modal btn" data-path="reservation/delete" data-id="17020572" data-name="(15)" data-confirmtext="Wirklich stornieren?"`,
+		`show button: a href="#!" id="reservation-delete" data-promptanswer="" data-promptText="Du kannst eine Anmerkung hinzufügen" class="ajax-modal red btn right" data-id="17020572" data-path="reservation/delete" data-name="(15)"`,
+		`data-confirmText="E-Mail an (mail) senden?"`,
 		`show script: $("#x").on("click", function(){ $.post("/ajax/reservation/refund", {}); });`,
 		`show tag: div id="reservation-show"`,
 	} {
@@ -44,7 +46,7 @@ var y = 2;</script></div>`) + `}`}
 			t.Errorf("no %s in\n%s", want, clues)
 		}
 	}
-	if p.ID != "17020572" || strings.Contains(clues, "Seb") || strings.Contains(clues, "var y") {
+	if p.ID != "17020572" || strings.Contains(clues, "Seb") || strings.Contains(clues, "seb@") || strings.Contains(clues, "var y") || f.gone != nil {
 		t.Errorf("id %q, or words in\n%s", p.ID, clues)
 	}
 	if strings.Contains(clues, "impressum") {
@@ -79,6 +81,55 @@ var y = 2;</script></div>`) + `}`}
 	}
 	f.login = `{"success":0,"message":"Falsch"}`
 	if _, err := c.PreviewCancelETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 20*60, 60, l); !errors.Is(err, ErrSignIn) {
+		t.Errorf("sign-in: %v", err)
+	}
+}
+
+func TestCancelETennis(t *testing.T) {
+	shown := func(button string) string {
+		return `{"success":1,"modal":"reservation-show","html":` + quote(`<div id="reservation-show">`+button+`</div>`) + `}`
+	}
+	del := `<a href="#!" id="reservation-delete" data-promptanswer="" data-promptText="Anmerkung?" class="ajax-modal" data-id="17020572" data-path="reservation/delete">Stornieren</a>`
+	l := Login{Username: "seb", Password: "x"}
+	cancel := func(f *fakeETennis, start int) (Cancelled, error) {
+		return (&Client{HTTP: &http.Client{Transport: f}}).CancelETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", start, 60, l)
+	}
+	f := &fakeETennis{t: t, login: `{"success":1}`, init: shown(del), del: `{"success":1,"toast":"Reservierung <b>storniert</b>","reload":"1"}`}
+	got, err := cancel(f, 20*60)
+	if err != nil || got.Message != "Reservierung storniert" {
+		t.Fatalf("cancel: %+v %v", got, err)
+	}
+	if want := "id=17020572&path=reservation%2Fdelete&promptanswer=&prompttext=Anmerkung%3F"; f.gone.Encode() != want {
+		t.Errorf("sent %s, want %s", f.gone.Encode(), want)
+	}
+	for _, tc := range []struct {
+		name, init, del string
+		start           int
+		want            error
+		words           string
+	}{
+		{"free", shown(del), "", 18 * 60, ErrNoReservation, ""},
+		{"no button", shown(`<a data-path="reservation/sendPin">PIN</a>`), "", 20 * 60, ErrForm, "Padel Ten bietet für diese Reservierung kein Stornieren an."},
+		{"not shown", `{"success":0,"error":"nein"}`, "", 20 * 60, ErrForm, ""},
+		{"refused", shown(del), `{"success":0,"error":"Zu spät"}`, 20 * 60, ErrRefused, "Zu spät"},
+		{"signed out", shown(del), `{"login":1}`, 20 * 60, ErrSignIn, ""},
+		{"asks more", shown(del), `{"success":1,"modal":"refund","html":"<div>Wie erstatten?</div>"}`, 20 * 60, ErrRefused, "Padel Ten fragt noch etwas nach (refund). Storniere bitte auf der Seite von Padel Ten."},
+		{"not JSON", shown(del), `<html>`, 20 * 60, nil, ""},
+	} {
+		f := &fakeETennis{t: t, login: `{"success":1}`, init: tc.init, del: tc.del}
+		_, err := cancel(f, tc.start)
+		if err == nil || tc.want != nil && !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		var site *SiteError
+		if tc.words != "" && (!errors.As(err, &site) || site.Message != tc.words) {
+			t.Errorf("%s: words %v", tc.name, err)
+		}
+		if tc.del == "" && f.gone != nil {
+			t.Errorf("%s: sent a cancel", tc.name)
+		}
+	}
+	if _, err := cancel(&fakeETennis{t: t, login: `{"success":0}`}, 20*60); !errors.Is(err, ErrSignIn) {
 		t.Errorf("sign-in: %v", err)
 	}
 }

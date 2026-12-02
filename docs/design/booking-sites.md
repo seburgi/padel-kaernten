@@ -171,24 +171,35 @@ anyone else's.
   the site's own words. On success the game is marked booked (the push
   tells those in); if that fails after the site booked, the log says
   `booked at the venue but not marked booked`.
-- **Cancelling at Padel Ten** (Seb, 2026-12-02; being built). On a
-  booked game of his there, Seb alone (`canCancel`) gets "Bei Padel Ten
-  stornieren". First step: `POST /api/v1/games/{id}/booking/cancel/preview`
-  signs in, finds the court's cell at the start in the day's page
-  (`sites.PreviewCancelETennis`: `found` when it is `res`) and logs
-  `cancel preview` with the cells' tags without words, the page's script
-  lines about cancelling and `reservation/init`, script sources and links
-  about reservations. The cell carries the reservation's `data-id`; the
-  page's own scripts are static and public (`/js/setup.js`): a click on a
-  reservation calls `initReservation` (`POST /ajax/reservation/init` with
-  `c`, `begin`, `id`, `slots` the cells up to the next reservation, `a`,
-  `edit` 0, `prid` from `.calendar`), which shows it in the modal
-  `reservation-show` with `#reservation-delete`, an `.ajax-modal` button
-  (`initAjaxModal`: `POST /ajax/<data-path>` with its form and `data-*`).
-  The preview opens the reservation that way and logs the modal's buttons
-  (`show button: …`, names hidden), script lines and tags. It cancels
-  nothing (`cancellable` false). Decided:
-  a cancel there sets the game back to proposed and tells those in.
+- **Cancelling at Padel Ten** (Seb, 2026-12-02). On a booked game of his
+  there, Seb alone (`canCancel`) gets "Bei Padel Ten stornieren". The
+  day's page has the reservation as a `res` cell with its `data-id`; the
+  page's scripts are static and public (`/js/setup.js`): a click on it
+  calls `initReservation` (`POST /ajax/reservation/init` with `c`,
+  `begin`, `id`, `slots` the cells up to the next reservation, `a`,
+  `edit` 0, `prid` from `.calendar`), which shows the modal
+  `reservation-show`. Its `#reservation-delete` is an `.ajax-modal`
+  button (`initAjaxModal`: `POST /ajax/<data-path>` with its `data-*` as
+  jQuery's `data()` names them): `reservation/delete` with `id`, `path`,
+  `prompttext` and `promptanswer`, the note the page asks for first (the
+  app sends none). Seen 2026-12-02: Padel Ten refunds in full as
+  Spielguthaben until 24 hours before.
+  - The preview (`POST /api/v1/games/{id}/booking/cancel/preview`,
+    `sites.PreviewCancelETennis`) finds and opens the reservation, which
+    changes nothing, and says `found` and `cancellable` (its Stornieren
+    button is there and the game starts more than 24 hours from now). The
+    log `cancel preview` keeps the cells' and the modal's tags without
+    words, its buttons (attributes that may hold a name or a mail
+    hidden) and script lines.
+  - "Jetzt stornieren" (`POST /api/v1/games/{id}/booking/cancel`,
+    `sites.CancelETennis`) does the same and sends the button. JSON
+    `success` without a new modal cancels; an answer that opens another
+    modal is refused and nothing more is sent; no reservation there is 409
+    `no-reservation`. On success the game is proposed again
+    (`games.Unbook`: no longer booked, no code, who is in stays in) and
+    those in and waiting hear "Nicht mehr gebucht" (decided by Seb); if
+    that fails after the site cancelled, the log says `cancelled at the
+    venue but not set back`. Never within 24 hours (409 `too-late`).
 - **Never within 24 hours** of the game (Seb, 2026-12-02): Padel Ten
   cancels for free only until then, so the API answers 409 `too-late`
   and the sheet has no "Jetzt buchen". Test bookings are always several

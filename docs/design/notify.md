@@ -8,7 +8,9 @@
   reserve (whoever moved up), booked (whoever is in; "Den Zugangscode
   findest du im Spiel" when there is one), an access code entered or
   changed on a booked game (whoever is in or a reserve; never the code
-  itself, since a Mitteilung shows on a locked phone), cancelled
+  itself, since a Mitteilung shows on a locked phone), no longer booked
+  ("Nicht mehr gebucht" after a cancel at Padel Ten from the app; whoever
+  is in or a reserve), cancelled
   (whoever was in, asked again or a reserve, with the reason when given),
   moved to a new time or venue ("Verschoben", whoever is asked again and
   the reserves, with the note; it carries the game's id, so it has the

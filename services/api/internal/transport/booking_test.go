@@ -15,10 +15,19 @@ import (
 
 // fakeBooker stands in for Padel Ten's booking site.
 type fakeBooker struct {
-	err, bookErr, cancelErr error
-	calls                   []string
-	booked                  []string
-	looked                  []string
+	err, bookErr, cancelErr, goneErr error
+	calls                            []string
+	booked                           []string
+	looked                           []string
+	gone                             []string
+}
+
+func (f *fakeBooker) CancelETennis(_ context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Cancelled, error) {
+	if f.goneErr != nil {
+		return sites.Cancelled{}, f.goneErr
+	}
+	f.gone = append(f.gone, fmt.Sprintf("%s %s %s %d %d %s", id, court, day, start, minutes, l.Username))
+	return sites.Cancelled{Message: "Reservierung storniert"}, nil
 }
 
 func (f *fakeBooker) PreviewCancelETennis(_ context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.CancelPreview, error) {
@@ -26,7 +35,7 @@ func (f *fakeBooker) PreviewCancelETennis(_ context.Context, id, court, day stri
 		return sites.CancelPreview{}, f.cancelErr
 	}
 	f.looked = append(f.looked, fmt.Sprintf("%s %s %s %d %d %s", id, court, day, start, minutes, l.Username))
-	return sites.CancelPreview{Found: true, Clues: []string{"cell tag: div"}}, nil
+	return sites.CancelPreview{Found: true, ID: "17020572", Cancellable: true, Clues: []string{"cell tag: div"}}, nil
 }
 
 func (f *fakeBooker) BookETennis(_ context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Booked, error) {
@@ -209,8 +218,7 @@ func TestBookGame(t *testing.T) {
 		t.Errorf("again: %d %s", w.Code, w.Body)
 	}
 
-	// Booked: the app may look up the reservation, Seb alone, and cancels
-	// nothing yet.
+	// Booked: the app may look up the reservation and cancel it, Seb alone.
 	if w := a.do(a.as(seb, "GET", path, "")); !strings.Contains(w.Body.String(), `"canCancel":true`) {
 		t.Errorf("no canCancel for seb: %s", w.Body)
 	}
@@ -221,7 +229,7 @@ func TestBookGame(t *testing.T) {
 		t.Errorf("anna looks up: %d %s", w.Code, w.Body)
 	}
 	w = a.do(a.as(seb, "POST", path+"/booking/cancel/preview", ""))
-	if w.Code != 200 || w.Body.String() != `{"cancellable":false,"found":true}`+"\n" {
+	if w.Code != 200 || w.Body.String() != `{"cancellable":true,"found":true}`+"\n" {
 		t.Errorf("cancel preview: %d %q", w.Code, w.Body)
 	}
 	if want := "padel-ten-villach Court 1 " + day + " 1110 90 seb"; len(site.looked) != 1 || site.looked[0] != want {
@@ -231,6 +239,50 @@ func TestBookGame(t *testing.T) {
 	if w := a.do(a.as(seb, "POST", path+"/booking/cancel/preview", "")); w.Code != 502 || !strings.Contains(w.Body.String(), "Passwort falsch") {
 		t.Errorf("sign-in: %d %s", w.Code, w.Body)
 	}
+	site.cancelErr = nil
+
+	if w := a.do(a.as(seb, "POST", path+"/booking/cancel", "")); w.Code != 400 {
+		t.Errorf("cancel without Idempotency-Key: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(anna, "POST", path+"/booking/cancel", ""); w.Code != 403 || len(site.gone) != 0 {
+		t.Errorf("anna cancels: %d %s", w.Code, w.Body)
+	}
+	// Within 24 hours: never; the preview says so too.
+	a.now = func() time.Time { return start.Add(-23 * time.Hour) }
+	a.h = a.router(a.pool)
+	if w := a.send(seb, "POST", path+"/booking/cancel", ""); w.Code != 409 || problemType(w) != "too-late" || len(site.gone) != 0 {
+		t.Errorf("cancel within 24 hours: %d %s", w.Code, w.Body)
+	}
+	if w := a.do(a.as(seb, "POST", path+"/booking/cancel/preview", "")); !strings.Contains(w.Body.String(), `"cancellable":false`) {
+		t.Errorf("cancel preview within 24 hours: %s", w.Body)
+	}
+	a.now = nil
+	a.h = a.router(a.pool)
+	site.goneErr = sites.ErrNoReservation
+	if w := a.send(seb, "POST", path+"/booking/cancel", ""); w.Code != 409 || problemType(w) != "no-reservation" {
+		t.Errorf("no reservation: %d %s", w.Code, w.Body)
+	}
+	site.goneErr = &sites.SiteError{Err: sites.ErrRefused, Message: "Zu spät"}
+	if w := a.send(seb, "POST", path+"/booking/cancel", ""); w.Code != 502 || !strings.Contains(w.Body.String(), "Zu spät") {
+		t.Errorf("refused: %d %s", w.Code, w.Body)
+	}
+	site.goneErr = nil
+	a.queue.take()
+	w = a.send(seb, "POST", path+"/booking/cancel", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"state":"proposed"`) || !strings.Contains(w.Body.String(), `"canBook":true`) {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body)
+	}
+	if want := "padel-ten-villach Court 1 " + day + " 1110 90 seb"; len(site.gone) != 1 || site.gone[0] != want {
+		t.Errorf("cancelled %q", site.gone)
+	}
+	if told := a.queue.take(); len(told) == 0 || !strings.HasPrefix(told[0].Title, "Nicht mehr gebucht: ") ||
+		!strings.Contains(told[0].Body, "wieder als Vorschlag") {
+		t.Errorf("nobody told it is no longer booked: %+v", told)
+	}
+	if w := a.send(seb, "POST", path+"/booking/cancel", ""); w.Code != 409 || problemType(w) != "booking-off" || len(site.gone) != 1 {
+		t.Errorf("cancel again: %d %s", w.Code, w.Body)
+	}
+
 	_ = a.send(seb, "PATCH", path, `{"state":"cancelled","note":"Test"}`)
 	if w := a.do(a.as(seb, "POST", path+"/booking/cancel/preview", "")); w.Code != 409 || problemType(w) != "booking-off" {
 		t.Errorf("cancelled: %d %s", w.Code, w.Body)

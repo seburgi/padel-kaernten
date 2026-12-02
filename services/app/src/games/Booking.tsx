@@ -161,10 +161,36 @@ export function BookingSheet({
   );
 }
 
-/** Bei Padel Ten stornieren, step one (Seb, 2026-12-02): on a booked game
- * of his at Padel Ten, the app signs in with his login and looks up the
- * reservation; it cancels nothing yet. */
-export function CancelSheet({ g, onClose }: { g: Game; onClose: () => void }) {
+function cancelFailure(e: unknown): string {
+  if (e instanceof ApiError) {
+    switch (e.kind) {
+      case "no-reservation":
+        return "Bei Padel Ten finde ich für diese Zeit keine Reservierung.";
+      case "booking-off":
+        return "Dieses Spiel kann die App nicht stornieren.";
+      case "too-late":
+        return "Weniger als 24 Stunden vor dem Spiel storniert die App nicht mehr.";
+      case "booking-site":
+        if (e.detail) return `Padel Ten sagt: ${e.detail}`;
+        return "Padel Ten hat das Stornieren nicht angenommen.";
+    }
+  }
+  return "Ob storniert wurde, ist unklar. Schau bitte bei Padel Ten nach, bevor du es nochmal versuchst.";
+}
+
+/** Bei Padel Ten stornieren (Seb, 2026-12-02): on a booked game of his at
+ * Padel Ten, the app signs in with his login and finds the reservation;
+ * "Jetzt stornieren" cancels it there, and the game is a proposal again.
+ * Never within 24 hours of the game. onCancelled gets the game. */
+export function CancelSheet({
+  g,
+  onClose,
+  onCancelled,
+}: {
+  g: Game;
+  onClose: () => void;
+  onCancelled: (g: Game) => void;
+}) {
   // A query, so it asks once per opening: each ask signs in at Padel Ten.
   const preview = useQuery({
     queryKey: ["cancel-preview", g.id],
@@ -178,6 +204,16 @@ export function CancelSheet({ g, onClose }: { g: Game; onClose: () => void }) {
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
+  const cancelKey = useWriteKey();
+  const cancel = useMutation({
+    mutationFn: () =>
+      call(
+        api.POST("/api/v1/games/{gameId}/booking/cancel", {
+          params: { path: { gameId: g.id }, header: { "Idempotency-Key": cancelKey(g.id) } },
+        }),
+      ),
+    onSuccess: onCancelled,
+  });
   const p = preview.data;
   return (
     <Sheet label="Bei Padel Ten stornieren" wide="dialog" onClose={onClose}>
@@ -186,6 +222,7 @@ export function CancelSheet({ g, onClose }: { g: Game; onClose: () => void }) {
         {g.court}, {dayLabel(g.day)}, {span(g.start, g.minutes)}
       </p>
       {preview.isFetching && <p className="mb-3">Frage Padel Ten …</p>}
+      {cancel.isPending && <p className="mb-3">Storniere bei Padel Ten …</p>}
       {preview.isError && !preview.isFetching && (
         <p role="alert" className="mb-3 text-sm text-danger-text">
           {preview.error instanceof ApiError &&
@@ -196,17 +233,37 @@ export function CancelSheet({ g, onClose }: { g: Game; onClose: () => void }) {
         </p>
       )}
       {p && !preview.isFetching && (
-        <p className="mb-3 text-sm">
-          {p.found
-            ? "Padel Ten hat den Platz für diese Zeit reserviert."
-            : "Bei Padel Ten finde ich für diese Zeit keine Reservierung."}{" "}
-          <span className="text-ink-muted">
-            Stornieren über die App kommt gleich. Bis dahin storniere bitte auf der Seite von Padel
-            Ten, kostenlos bis 24 Stunden vor dem Spiel.
-          </span>
+        <div className="mb-3 text-sm">
+          <p>
+            {p.found
+              ? "Padel Ten hat den Platz für diese Zeit reserviert."
+              : "Bei Padel Ten finde ich für diese Zeit keine Reservierung."}
+          </p>
+          {p.found && (
+            <p className="mt-2 text-ink-muted">
+              {p.cancellable
+                ? "Padel Ten storniert die Reservierung; bis 24 Stunden vorher bekommst du den Betrag als Spielguthaben zurück. Das Spiel steht danach wieder als Vorschlag, alle, die dabei sind, bekommen eine Mitteilung."
+                : "Weniger als 24 Stunden vor dem Spiel, oder Padel Ten bietet hier kein Stornieren an: storniere bitte auf der Seite von Padel Ten."}
+            </p>
+          )}
+        </div>
+      )}
+      {cancel.isError && (
+        <p role="alert" className="mb-3 text-sm text-danger-text">
+          {cancelFailure(cancel.error)}
         </p>
       )}
       <div className="flex flex-col gap-2">
+        {p?.cancellable && !preview.isFetching && !cancel.isError && (
+          <button
+            type="button"
+            className={`${primary} w-full`}
+            disabled={cancel.isPending}
+            onClick={() => cancel.mutate()}
+          >
+            Jetzt stornieren
+          </button>
+        )}
         {preview.isError && !preview.isFetching && (
           <button
             type="button"
@@ -216,7 +273,12 @@ export function CancelSheet({ g, onClose }: { g: Game; onClose: () => void }) {
             Nochmal fragen
           </button>
         )}
-        <button type="button" className={`${quiet} w-full`} onClick={onClose}>
+        <button
+          type="button"
+          className={`${quiet} w-full`}
+          disabled={cancel.isPending}
+          onClick={onClose}
+        >
           Schließen
         </button>
       </div>

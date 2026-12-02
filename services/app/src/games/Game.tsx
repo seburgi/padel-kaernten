@@ -518,7 +518,16 @@ export function Game({ notify }: { notify?: ReactNode }) {
           }}
         />
       )}
-      {cancelSheet && <CancelSheet g={g} onClose={() => setCancelSheet(false)} />}
+      {cancelSheet && (
+        <CancelSheet
+          g={g}
+          onClose={() => setCancelSheet(false)}
+          onCancelled={(back) => {
+            done(back);
+            setCancelSheet(false);
+          }}
+        />
+      )}
       <ChangeSheets g={g} step={step} setStep={setStep} times={times.data?.members} done={done} />
     </main>
   );

@@ -305,6 +305,25 @@ func TestAnswer(t *testing.T) {
 	if err != nil || booked.State != games.Booked || booked.BookedAt == nil {
 		t.Fatalf("booked: %+v %v", booked, err)
 	}
+	// The booking at the venue cancelled: proposed again, no code, who
+	// was in stays in; only the proposer, only when booked.
+	if _, err := s.Unbook(ctx, bert, key(), g.ID); !errors.Is(err, games.ErrForbidden) {
+		t.Errorf("bert unbooks: %v", err)
+	}
+	if _, err := s.SetCode(ctx, anna, key(), g.ID, "4711"); err != nil {
+		t.Fatal(err)
+	}
+	ins := len(booked.Lineup)
+	unbooked, err := s.Unbook(ctx, anna, key(), g.ID)
+	if err != nil || unbooked.State != games.Proposed || unbooked.BookedAt != nil || unbooked.Code != "" || len(unbooked.Lineup) != ins {
+		t.Fatalf("unbooked: %+v %v", unbooked, err)
+	}
+	if _, err := s.Unbook(ctx, anna, key(), g.ID); !errors.Is(err, games.ErrClosed) {
+		t.Errorf("unbook a proposed game: %v", err)
+	}
+	if _, err := s.SetState(ctx, anna, key(), g.ID, games.Booked, "", nil); err != nil {
+		t.Fatal(err)
+	}
 	cancelled, err := s.SetState(ctx, anna, key(), g.ID, games.Cancelled, "", nil)
 	if err != nil || cancelled.State != games.Cancelled {
 		t.Fatalf("cancelled: %+v %v", cancelled, err)

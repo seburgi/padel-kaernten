@@ -16,11 +16,13 @@ import (
 // free 18:00–20:00 and booked after, Court 2 booked at 18:30.
 type fakeETennis struct {
 	t     *testing.T
-	login string // the login's answer
-	init  string // the form's answer
-	save  string // the booking's answer
-	check string // the check's answer, {} when empty
-	extra string // more of the booking page
+	login string     // the login's answer
+	init  string     // the form's answer
+	save  string     // the booking's answer
+	check string     // the check's answer, {} when empty
+	extra string     // more of the booking page
+	del   string     // the cancel's answer
+	gone  url.Values // what the cancel sent
 	sent  []string
 	saved url.Values
 	asked url.Values // what the check was asked
@@ -86,6 +88,9 @@ func (f *fakeETennis) RoundTrip(req *http.Request) (*http.Response, error) {
 			return answer(200, `{}`), nil
 		}
 		return answer(200, f.check), nil
+	case "/ajax/reservation/delete":
+		f.gone = req.PostForm
+		return answer(200, f.del), nil
 	case "/ajax/reservation/save":
 		f.saved = req.PostForm
 		return answer(200, f.save), nil
