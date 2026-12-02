@@ -502,7 +502,16 @@ export function Game({ notify }: { notify?: ReactNode }) {
           onClose={() => setCodeSheet(null)}
         />
       )}
-      {bookSheet && <BookingSheet g={g} onClose={() => setBookSheet(false)} />}
+      {bookSheet && (
+        <BookingSheet
+          g={g}
+          onClose={() => setBookSheet(false)}
+          onBooked={(booked) => {
+            done(booked);
+            setBookSheet(false);
+          }}
+        />
+      )}
       <ChangeSheets g={g} step={step} setStep={setStep} times={times.data?.members} done={done} />
     </main>
   );

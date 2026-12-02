@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,9 @@ type fakeETennis struct {
 	t     *testing.T
 	login string // the login's answer
 	init  string // the form's answer
+	save  string // the booking's answer
 	sent  []string
+	saved url.Values
 }
 
 var bookDay = time.Date(2026, 12, 4, 0, 0, 0, 0, Vienna)
@@ -72,6 +75,9 @@ func (f *fakeETennis) RoundTrip(req *http.Request) (*http.Response, error) {
 		return answer(200, f.login), nil
 	case "/ajax/reservation/init":
 		return answer(200, f.init), nil
+	case "/ajax/reservation/save":
+		f.saved = req.PostForm
+		return answer(200, f.save), nil
 	}
 	f.t.Errorf("unexpected call %s", req.URL)
 	return answer(404, ""), nil
@@ -185,5 +191,99 @@ func TestParseLogin(t *testing.T) {
 		if l, got := ParseLogin(raw); got != ok || ok && l.Username != "seb@example.at" {
 			t.Errorf("%q: %v %+v", raw, got, l)
 		}
+	}
+}
+
+// padelTenForm is shaped like Padel Ten's booking form (2026-12-02): the
+// end as a select of times, payment as radios, hidden icons, the button.
+func padelTenForm() string {
+	var opts strings.Builder
+	for _, m := range []int{60, 90, 120} {
+		at := time.Date(2026, 12, 4, 18, 0, 0, 0, Vienna).Add(time.Duration(m) * time.Minute)
+		fmt.Fprintf(&opts, `<option value="%d"%s>%s Uhr</option>`, at.Unix(), map[bool]string{true: " selected", false: ""}[m == 60], at.Format("15:04"))
+	}
+	return `<div class="modal"><form class="reservation-form" data-parsley-validate>
+<select name="endtime">` + opts.String() + `</select>
+<input type="hidden" name="promotioncode" value="">
+<input type="radio" name="payment" id="pay-credit" value="credit"><label for="pay-credit">über Wertguthaben Seb B. (derzeit &euro; 150,00)</label>
+<input type="radio" name="payment" id="pay-cash" value="cash" checked><label for="pay-cash">bar vor Ort</label>
+<input type="checkbox" name="agb" value="1" checked><input type="checkbox" name="newsletter" value="1">
+<input type="hidden" name="timeIcon" value="t"><input type="text" name="off" disabled value="x">
+<textarea name="comment">Hallo &amp; danke</textarea>
+<a class="btn" data-path="reservation/save" data-class="reservation-form" data-court-id="15428" data-begin="1796403600">Reservieren</a>
+<a data-path="help/open">?</a>
+</form></div>`
+}
+
+func TestBookETennis(t *testing.T) {
+	f := &fakeETennis{t: t, login: `{"success":1}`, init: `{"success":true,"html":` + quote(padelTenForm()) + `}`,
+		save: `{"success":1,"msg":"Reservierung <b>gespeichert</b>"}`}
+	c := &Client{HTTP: &http.Client{Transport: f}}
+	l := Login{Username: "seb", Password: "x"}
+	p, err := c.PreviewETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 18*60, 90, l)
+	if err != nil || p.Ends != "19:30 Uhr" || !strings.Contains(p.Pays, "Wertguthaben") {
+		t.Fatalf("preview: %+v %v", p, err)
+	}
+	if f.saved != nil {
+		t.Fatal("the preview sent the form")
+	}
+	b, err := c.BookETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 18*60, 90, l)
+	if err != nil || b.Message != "Reservierung gespeichert" {
+		t.Fatalf("book: %+v %v", b, err)
+	}
+	end := time.Date(2026, 12, 4, 19, 30, 0, 0, Vienna).Unix()
+	want := url.Values{"endtime": {fmt.Sprint(end)}, "promotioncode": {""}, "payment": {"credit"}, "agb": {"1"},
+		"timeIcon": {"t"}, "comment": {"Hallo & danke"}, "path": {"reservation/save"}, "class": {"reservation-form"},
+		"courtId": {"15428"}, "begin": {"1796403600"}}
+	if f.saved.Encode() != want.Encode() {
+		t.Errorf("sent\n%s\nwant\n%s", f.saved.Encode(), want.Encode())
+	}
+
+	for _, tc := range []struct {
+		name, form, save string
+		minutes          int
+		want             error
+		words            string
+	}{
+		{"no such end", padelTenForm(), "", 150, ErrSlotGone, ""},
+		{"no end at all", strings.Replace(padelTenForm(), `name="endtime"`, `name="x"`, 1), "", 90, ErrForm, ""},
+		{"end not offered", strings.NewReplacer("19:30 Uhr", "später", fmt.Sprintf(`value="%d"`, end), `value="0"`).Replace(padelTenForm()), "", 90, ErrForm, "Im Formular gibt es kein Ende um 19:30."},
+		{"no credit", strings.Replace(padelTenForm(), "Wertguthaben", "Karte", 1), "", 90, ErrForm, ""},
+		{"no button", strings.ReplaceAll(padelTenForm(), "data-path", "data-x"), "", 90, ErrForm, "Das Formular hat keinen Knopf zum Buchen."},
+		{"refused", padelTenForm(), `{"success":0,"error":"Zu wenig Guthaben"}`, 90, ErrRefused, "Zu wenig Guthaben"},
+		{"taken", padelTenForm(), `{"nores":1,"msg":"Schon weg"}`, 90, ErrSlotGone, "Schon weg"},
+		{"signed out", padelTenForm(), `{"login":true}`, 90, ErrSignIn, ""},
+		{"not JSON", padelTenForm(), `<html>`, 90, nil, ""},
+	} {
+		f := &fakeETennis{t: t, login: `{"success":1}`, init: `{"success":1,"html":` + quote(tc.form) + `}`, save: tc.save}
+		c := &Client{HTTP: &http.Client{Transport: f}}
+		_, err := c.BookETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 18*60, tc.minutes, l)
+		if err == nil || tc.want != nil && !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		var site *SiteError
+		if tc.words != "" && (!errors.As(err, &site) || site.Message != tc.words) {
+			t.Errorf("%s: words %v", tc.name, err)
+		}
+	}
+	if _, err := c.BookETennis(context.Background(), "arena-one", "Court 1", "2026-12-04", 1080, 60, l); !errors.Is(err, ErrNotBookable) {
+		t.Errorf("arena one: %v", err)
+	}
+}
+
+func TestPaymentSelect(t *testing.T) {
+	form := `<form><select name="dauer"><option>19:00</option><option value="x">19:30</option></select>
+<select name="zahlart"><option value="b">Bar</option><option value="g">Spielguthaben</option></select>
+<select name="size" disabled><option>1</option></select><select name="other"><option value="o1">a</option></select>
+<button data-path="reservation/book">Buchen</button></form>`
+	f, err := fill(form, time.Date(2026, 12, 4, 19, 30, 0, 0, Vienna))
+	if err != nil || f.values.Get("dauer") != "x" || f.values.Get("zahlart") != "g" || f.values.Get("other") != "o1" || f.action != "reservation/book" {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if _, err := fill(strings.Replace(form, "Spielguthaben", "Karte", 1), time.Date(2026, 12, 4, 19, 30, 0, 0, Vienna)); !errors.Is(err, ErrForm) {
+		t.Errorf("no credit: %v", err)
+	}
+	if camel("court-id") != "courtId" || camel("x--y") != "xY" {
+		t.Error(camel("court-id"), camel("x--y"))
 	}
 }

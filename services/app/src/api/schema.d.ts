@@ -633,6 +633,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/games/{gameId}/booking": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Book the game at the venue with the owner's login, paid from their Spielguthaben, and mark it booked
+     * @description Only the owner, on a proposed game they proposed at a venue the app books at (canBook), and only when it starts more than 24 hours from now (until then the venue cancels for free; Seb, 2026-12-02). Opens the form as the preview does, picks the game's end and payment by Spielguthaben, never anything else, sends it, and on success marks the game booked, which tells those in. 403 not-allowed for anyone else; 409 booking-off as for the preview, also once booked; 409 too-late within 24 hours; 409 court-gone when the site has the court taken; 502 booking-site when the site refuses, with its own words in detail.
+     */
+    post: operations["bookGame"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/games/{gameId}/players/me": {
     parameters: {
       query?: never;
@@ -1121,6 +1143,12 @@ export interface components {
       fields: components["schemas"]["BookingField"][];
       /** @description Where the form would be sent. */
       action?: string;
+      /** @description The end the booking would pick, as the form names it; absent when it has none for the game. */
+      ends?: string;
+      /** @description The payment by Spielguthaben the booking would pick; absent when the form has none. */
+      pays?: string;
+      /** @description True when Book would send this form: it has the end and the payment by Spielguthaben, and the game starts more than 24 hours from now. */
+      bookable?: boolean;
       notes: string[];
     };
     BookingField: {
@@ -2089,6 +2117,32 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["BookingPreview"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  bookGame: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID the client mints; a retry sends it again (standards/api/idempotency.md). */
+        "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The game, booked. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Game"];
         };
       };
       default: components["responses"]["Problem"];

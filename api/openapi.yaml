@@ -742,6 +742,34 @@ paths:
                 $ref: "#/components/schemas/BookingPreview"
         default:
           $ref: "#/components/responses/Problem"
+  /api/v1/games/{gameId}/booking:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+    post:
+      operationId: bookGame
+      summary: Book the game at the venue with the owner's login, paid from their Spielguthaben, and mark it booked
+      description: >-
+        Only the owner, on a proposed game they proposed at a venue the app
+        books at (canBook), and only when it starts more than 24 hours from
+        now (until then the venue cancels for free; Seb, 2026-12-02). Opens
+        the form as the preview does, picks the game's end and payment by
+        Spielguthaben, never anything else, sends it, and on success marks
+        the game booked, which tells those in. 403 not-allowed for anyone
+        else; 409 booking-off as for the preview, also once booked; 409
+        too-late within 24 hours; 409 court-gone when the site has the
+        court taken; 502 booking-site when the site refuses, with its own
+        words in detail.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The game, booked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Game"
+        default:
+          $ref: "#/components/responses/Problem"
   /api/v1/games/{gameId}/players/me:
     parameters:
       - $ref: "#/components/parameters/GameId"
@@ -1642,6 +1670,18 @@ components:
         action:
           type: string
           description: Where the form would be sent.
+        ends:
+          type: string
+          description: The end the booking would pick, as the form names it; absent when it has none for the game.
+        pays:
+          type: string
+          description: The payment by Spielguthaben the booking would pick; absent when the form has none.
+        bookable:
+          type: boolean
+          description: >-
+            True when Book would send this form: it has the end and the
+            payment by Spielguthaben, and the game starts more than 24 hours
+            from now.
         notes:
           type: array
           items: { type: string }

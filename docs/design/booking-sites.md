@@ -129,15 +129,36 @@ anyone else's.
   booking, as the page counts them, `a`, `id`, `prid` empty, `edit` 0).
   Its JSON is `success` with `html`, the booking form, or `login`,
   `nores` with `msg` (taken), `error`.
-- **Step one: a preview, nothing is booked.** `POST
-  /api/v1/games/{id}/booking/preview` reads the form: prices, the line
-  about the Spielguthaben, the choices of payment and duration, the fields
-  and where it would be sent (`data-path`). The log `booking preview`
-  keeps the form's shape (field names, kinds, required, how many options)
-  but never the options themselves, which may list players by name. The
-  form is never sent: what to put in it (duration, payment by
-  Spielguthaben, players) is decided once a real preview showed it, and
-  that step is the next change.
+- **The form** (Padel Ten, seen 2026-12-02): a select `endtime` (the
+  possible ends; the option's value is the end in Unix seconds, its label
+  the time), radios `payment` (only "über Wertguthaben <name> (derzeit
+  € …)" for Seb), hidden `promotioncode` and icons, and the button
+  `data-path="reservation/save"`. The price is not in the form.
+- **The preview** (`POST /api/v1/games/{id}/booking/preview`) opens the
+  form and says which end and payment the booking would pick (`ends`,
+  `pays`), and `bookable` when it has both and the game starts more than
+  24 hours from now. The log `booking preview` keeps the form's shape
+  (field names, kinds, required, how many options), never the options
+  themselves, which may list players by name. Nothing is sent.
+- **Booking** (`POST /api/v1/games/{id}/booking`, "Jetzt buchen" in the
+  sheet) opens the form anew and fills it as the page would send it
+  (`sites.fill`): every field as it stands (radios and checkboxes only
+  when checked), the end select at the game's end (by its value in Unix
+  seconds or the time in its label), the payment whose label says
+  Guthaben, never another, plus the button's `data-*` as jQuery's
+  `data()` names them; then `POST /ajax/<data-path>`. A form without that
+  end or a payment by Guthaben is refused (`ErrForm`), nothing sent. JSON
+  `success` books; `nores` is taken, `login` signed out, anything else
+  the site's own words. On success the game is marked booked (the push
+  tells those in); if that fails after the site booked, the log says
+  `booked at the venue but not marked booked`.
+- **Never within 24 hours** of the game (Seb, 2026-12-02): Padel Ten
+  cancels for free only until then, so the API answers 409 `too-late`
+  and the sheet has no "Jetzt buchen". Test bookings are always several
+  days ahead.
+- **Twice**: a booked game has no `canBook` (409 `booking-off`), and a
+  second try would find the court taken; the button is off while one
+  runs.
 
 ## Deliberately not
 

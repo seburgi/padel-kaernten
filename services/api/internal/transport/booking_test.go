@@ -15,8 +15,17 @@ import (
 
 // fakeBooker stands in for Padel Ten's booking site.
 type fakeBooker struct {
-	err   error
-	calls []string
+	err, bookErr error
+	calls        []string
+	booked       []string
+}
+
+func (f *fakeBooker) BookETennis(_ context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Booked, error) {
+	if f.bookErr != nil {
+		return sites.Booked{}, f.bookErr
+	}
+	f.booked = append(f.booked, fmt.Sprintf("%s %s %s %d %d %s", id, court, day, start, minutes, l.Username))
+	return sites.Booked{Message: "Reservierung gespeichert"}, nil
 }
 
 func (f *fakeBooker) PreviewETennis(_ context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Preview, error) {
@@ -25,7 +34,7 @@ func (f *fakeBooker) PreviewETennis(_ context.Context, id, court, day string, st
 		return sites.Preview{}, f.err
 	}
 	return sites.Preview{CourtID: 15428, Slots: 5, Prices: []string{"€ 51,00"}, Credit: "Spielguthaben: € 120,00",
-		Payments: []string{"Spielguthaben"}, Action: "reservation/save",
+		Payments: []string{"Spielguthaben"}, Action: "reservation/save", Ends: "20:00", Pays: "über Wertguthaben",
 		Fields: []sites.Field{{Name: "payment", Kind: "select", Required: true, Options: []string{"Spielguthaben"}}, {Name: "note", Kind: "text"}}}, nil
 }
 
@@ -36,7 +45,7 @@ func TestPreviewBooking(t *testing.T) {
 	site := &fakeBooker{}
 	a.booking = &transport.Booking{Site: site, Login: sites.Login{Username: "seb", Password: "x"}}
 	a.h = a.router(a.pool)
-	tomorrow := time.Now().In(time.FixedZone("CET", 3600)).AddDate(0, 0, 1).Format(time.DateOnly)
+	tomorrow := time.Now().In(sites.Vienna).AddDate(0, 0, 3).Format(time.DateOnly)
 	w := a.send(seb, "POST", "/api/v1/groups", `{"name":"Runde","kind":"private"}`)
 	var g struct{ ID int64 }
 	_ = json.Unmarshal(w.Body.Bytes(), &g)
@@ -84,7 +93,8 @@ func TestPreviewBooking(t *testing.T) {
 	}
 	w = a.do(a.as(seb, "POST", ten+"/booking/preview", ""))
 	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"credit":"Spielguthaben: € 120,00"`) ||
-		!strings.Contains(body, `"options":["Spielguthaben"]`) || !strings.Contains(body, `"durations":[]`) {
+		!strings.Contains(body, `"options":["Spielguthaben"]`) || !strings.Contains(body, `"durations":[]`) ||
+		!strings.Contains(body, `"bookable":true`) || !strings.Contains(body, `"ends":"20:00"`) {
 		t.Fatalf("preview: %d %s", w.Code, body)
 	}
 	if want := "padel-ten-villach Court 1 " + tomorrow + " 1110 90 seb"; len(site.calls) != 1 || site.calls[0] != want {
@@ -114,5 +124,79 @@ func TestPreviewBooking(t *testing.T) {
 	arena := propose(seb, "arena-one", "Padel 1")
 	if w := a.do(a.as(seb, "POST", arena+"/booking/preview", "")); w.Code != 409 || problemType(w) != "booking-off" {
 		t.Errorf("arena one: %d %s", w.Code, w.Body)
+	}
+}
+
+// Booking for real (booking-sites.md): Seb alone, paid from his credit,
+// never within 24 hours of the game; the game is then booked.
+func TestBookGame(t *testing.T) {
+	a := setup(t)
+	site := &fakeBooker{}
+	a.booking = &transport.Booking{Site: site, Login: sites.Login{Username: "seb", Password: "x"}}
+	later := time.Now().In(sites.Vienna).AddDate(0, 0, 3)
+	day := later.Format(time.DateOnly)
+	a.h = a.router(a.pool)
+	w := a.send(seb, "POST", "/api/v1/groups", `{"name":"Runde","kind":"private"}`)
+	var g struct{ ID int64 }
+	_ = json.Unmarshal(w.Body.Bytes(), &g)
+	group := fmt.Sprintf("/api/v1/groups/%d", g.ID)
+	_ = a.send(seb, "POST", group+"/invitations", fmt.Sprintf(`{"email":%q}`, anna))
+	_ = a.send(anna, "POST", group+"/join", "")
+	a.sites.snap = &sites.Snapshot{TakenAt: time.Now().UTC().Truncate(time.Second), Days: []string{day},
+		Venues: []sites.Venue{{ID: "padel-ten-villach", Name: "Padel Ten Villach", Step: 30, NotBookable: []string{},
+			Courts: []sites.Court{{Name: "Court 1", Area: "halle", Free: []sites.Slot{{Day: day, From: 1080, To: 1260}}}}}}}
+	if w := a.send(seb, "POST", "/api/v1/slots/refresh", ""); w.Code != 200 {
+		t.Fatalf("refresh: %d %s", w.Code, w.Body)
+	}
+	w = a.send(seb, "POST", group+"/games", fmt.Sprintf(`{"venueId":"padel-ten-villach","court":"Court 1","day":%q,"start":1110,"minutes":90}`, day))
+	var game struct{ ID int64 }
+	if err := json.Unmarshal(w.Body.Bytes(), &game); w.Code != 201 || err != nil {
+		t.Fatalf("propose: %d %s", w.Code, w.Body)
+	}
+	path := fmt.Sprintf("/api/v1/games/%d", game.ID)
+	_ = a.send(anna, "PUT", path+"/players/me", `{"answer":"in"}`)
+
+	if w := a.do(a.as(seb, "POST", path+"/booking", "")); w.Code != 400 {
+		t.Errorf("no Idempotency-Key: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(anna, "POST", path+"/booking", ""); w.Code != 403 {
+		t.Errorf("anna: %d %s", w.Code, w.Body)
+	}
+
+	// Within 24 hours of the start: never.
+	start := time.Date(later.Year(), later.Month(), later.Day(), 18, 30, 0, 0, sites.Vienna)
+	a.now = func() time.Time { return start.Add(-23 * time.Hour) }
+	a.h = a.router(a.pool)
+	if w := a.send(seb, "POST", path+"/booking", ""); w.Code != 409 || problemType(w) != "too-late" {
+		t.Errorf("within 24 hours: %d %s", w.Code, w.Body)
+	}
+	if w := a.do(a.as(seb, "POST", path+"/booking/preview", "")); !strings.Contains(w.Body.String(), `"bookable":false`) {
+		t.Errorf("preview within 24 hours: %s", w.Body)
+	}
+	a.now = nil
+	a.h = a.router(a.pool)
+
+	site.bookErr = &sites.SiteError{Err: sites.ErrRefused, Message: "Zu wenig Guthaben"}
+	if w := a.send(seb, "POST", path+"/booking", ""); w.Code != 502 || !strings.Contains(w.Body.String(), "Zu wenig Guthaben") {
+		t.Errorf("refused: %d %s", w.Code, w.Body)
+	}
+	site.bookErr = sites.ErrSlotGone
+	if w := a.send(seb, "POST", path+"/booking", ""); w.Code != 409 || problemType(w) != "court-gone" {
+		t.Errorf("gone: %d %s", w.Code, w.Body)
+	}
+	site.bookErr = nil
+	a.queue.take()
+	w = a.send(seb, "POST", path+"/booking", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"state":"booked"`) || strings.Contains(w.Body.String(), "canBook") {
+		t.Fatalf("book: %d %s", w.Code, w.Body)
+	}
+	if want := "padel-ten-villach Court 1 " + day + " 1110 90 seb"; len(site.booked) != 1 || site.booked[0] != want {
+		t.Errorf("booked %q", site.booked)
+	}
+	if len(a.queue.take()) == 0 {
+		t.Error("nobody told it is booked")
+	}
+	if w := a.send(seb, "POST", path+"/booking", ""); w.Code != 409 || problemType(w) != "booking-off" || len(site.booked) != 1 {
+		t.Errorf("again: %d %s", w.Code, w.Body)
 	}
 }

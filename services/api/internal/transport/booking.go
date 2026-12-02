@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/seburgi/padel-kaernten/services/api/internal/games"
 	"github.com/seburgi/padel-kaernten/services/api/internal/platform/problem"
@@ -16,9 +17,32 @@ import (
 	"github.com/seburgi/padel-kaernten/services/api/internal/transport/gen"
 )
 
-// Booker opens a venue's booking form with a login (sites.Client).
+// Booker opens a venue's booking form with a login, and books (sites.Client).
 type Booker interface {
 	PreviewETennis(ctx context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Preview, error)
+	BookETennis(ctx context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Booked, error)
+}
+
+// Ahead is how long before a game the app still books it: Padel Ten
+// cancels for free until 24 hours before (Seb, 2026-12-02).
+const Ahead = 24 * time.Hour
+
+// startsAt is when g starts.
+func startsAt(g games.Game) time.Time {
+	d, err := time.ParseInLocation(time.DateOnly, g.Day, sites.Vienna)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Date(d.Year(), d.Month(), d.Day(), g.Start/60, g.Start%60, 0, 0, sites.Vienna)
+}
+
+// inTime is whether g starts more than Ahead from now.
+func (h *Handler) inTime(g games.Game) bool {
+	now := time.Now()
+	if h.Games.Now != nil {
+		now = h.Games.Now()
+	}
+	return startsAt(g).Sub(now) > Ahead
 }
 
 // Booking is the app booking at a venue itself: the site and the owner's
@@ -36,6 +60,37 @@ func (h *Handler) canBook(g games.Game, viewer string, w games.Window) bool {
 		g.State == "proposed" && g.Day >= w.Today && sites.Bookable(g.VenueID)
 }
 
+// bookable is the game when email may have the app book it, or a problem
+// already written.
+func (h *Handler) bookable(w http.ResponseWriter, r *http.Request, email string, id int64) (games.Game, bool) {
+	g, err := h.Games.Get(r.Context(), email, id)
+	if err != nil {
+		h.gameError(w, r, err)
+		return games.Game{}, false
+	}
+	if email != h.Owner || g.ProposedBy != email {
+		h.gameError(w, r, games.ErrForbidden)
+		return games.Game{}, false
+	}
+	if !h.canBook(g, email, h.Games.Window()) {
+		problem.Write(w, problem.New(http.StatusConflict, "booking-off", "The app does not book this game",
+			"Only proposed games at Padel Ten, with the login set up."))
+		return games.Game{}, false
+	}
+	return g, true
+}
+
+// siteProblem answers a booking site's failure.
+func (h *Handler) siteProblem(w http.ResponseWriter, r *http.Request, g games.Game, what string, err error) {
+	var site *sites.SiteError
+	if errors.Is(err, sites.ErrSlotGone) {
+		problem.Write(w, problem.New(http.StatusConflict, "court-gone", "The court is no longer free", siteWords(site, err)))
+		return
+	}
+	h.Log.WarnContext(r.Context(), what, "game", g.ID, "error", err)
+	problem.Write(w, problem.New(http.StatusBadGateway, "booking-site", "The booking site refused", siteWords(site, err)))
+}
+
 // PreviewBooking opens the venue's booking form for the game and reads what
 // it would book. Nothing is sent that books.
 func (h *Handler) PreviewBooking(w http.ResponseWriter, r *http.Request, id gen.GameId) {
@@ -43,55 +98,63 @@ func (h *Handler) PreviewBooking(w http.ResponseWriter, r *http.Request, id gen.
 	if !ok {
 		return
 	}
-	g, err := h.Games.Get(r.Context(), email, id)
-	if err != nil {
-		h.gameError(w, r, err)
-		return
-	}
-	if email != h.Owner || g.ProposedBy != email {
-		h.gameError(w, r, games.ErrForbidden)
-		return
-	}
-	if !h.canBook(g, email, h.Games.Window()) {
-		problem.Write(w, problem.New(http.StatusConflict, "booking-off", "The app does not book this game",
-			"Only proposed games at Padel Ten, with the login set up."))
+	g, ok := h.bookable(w, r, email, id)
+	if !ok {
 		return
 	}
 	p, err := h.Booking.Site.PreviewETennis(r.Context(), g.VenueID, g.Court, g.Day, g.Start, g.Minutes, h.Booking.Login)
-	var site *sites.SiteError
-	switch {
-	case err == nil:
-	case errors.Is(err, sites.ErrSlotGone):
-		problem.Write(w, problem.New(http.StatusConflict, "court-gone", "The court is no longer free", siteWords(site, err)))
-		return
-	default:
-		h.Log.WarnContext(r.Context(), "booking preview failed", "game", g.ID, "error", err)
-		problem.Write(w, problem.New(http.StatusBadGateway, "booking-site", "The booking site did not open the form", siteWords(site, err)))
+	if err != nil {
+		h.siteProblem(w, r, g, "booking preview failed", err)
 		return
 	}
-	// The form's shape, for the step that will send it: field names and
-	// kinds only, never options (a list of players would carry names).
+	// The form's shape: field names and kinds only, never options (a list
+	// of players would carry names).
 	shape := make([]any, 0, 2*len(p.Fields))
 	for _, f := range p.Fields {
 		shape = append(shape, f.Name, map[string]any{"kind": f.Kind, "required": f.Required, "options": len(f.Options)})
 	}
 	h.Log.InfoContext(r.Context(), "booking preview", "game", g.ID, "court", p.CourtID, "slots", p.Slots,
-		"action", p.Action, "payments", p.Payments, "durations", p.Durations, "prices", p.Prices, "fields", shape)
+		"action", p.Action, "ends", p.Ends, "pays", p.Pays != "", "fields", shape)
+	bookable := p.Ends != "" && p.Pays != "" && h.inTime(g)
 	out := gen.BookingPreview{Prices: nonNil(p.Prices), Payments: nonNil(p.Payments), Durations: nonNil(p.Durations),
-		Notes: nonNil(p.Notes), Fields: make([]gen.BookingField, len(p.Fields))}
+		Notes: nonNil(p.Notes), Fields: make([]gen.BookingField, len(p.Fields)), Bookable: &bookable}
 	for i, f := range p.Fields {
 		out.Fields[i] = gen.BookingField{Name: f.Name, Kind: f.Kind, Required: f.Required}
 		if len(f.Options) > 0 {
 			out.Fields[i].Options = &f.Options
 		}
 	}
-	if p.Credit != "" {
-		out.Credit = &p.Credit
-	}
-	if p.Action != "" {
-		out.Action = &p.Action
-	}
+	out.Credit, out.Action, out.Ends, out.Pays = some(p.Credit), some(p.Action), some(p.Ends), some(p.Pays)
 	writeJSON(w, http.StatusOK, out)
+}
+
+// BookGame books the game at the venue with the owner's login, paid from
+// their Spielguthaben, and marks it booked.
+func (h *Handler) BookGame(w http.ResponseWriter, r *http.Request, id gen.GameId, params gen.BookGameParams) {
+	email, ok := h.person(w, r)
+	if !ok {
+		return
+	}
+	g, ok := h.bookable(w, r, email, id)
+	if !ok {
+		return
+	}
+	if !h.inTime(g) {
+		problem.Write(w, problem.New(http.StatusConflict, "too-late", "Less than 24 hours before the game",
+			"Padel Ten cancels for free only until 24 hours before; book on its own page."))
+		return
+	}
+	done, err := h.Booking.Site.BookETennis(r.Context(), g.VenueID, g.Court, g.Day, g.Start, g.Minutes, h.Booking.Login)
+	if err != nil {
+		h.siteProblem(w, r, g, "booking failed", err)
+		return
+	}
+	h.Log.InfoContext(r.Context(), "booked at the venue", "game", g.ID, "venue", g.VenueID, "said", done.Message)
+	booked, err := h.Games.SetState(r.Context(), email, params.IdempotencyKey.String(), id, games.Booked, "", nil)
+	if err != nil {
+		h.Log.ErrorContext(r.Context(), "booked at the venue but not marked booked", "game", g.ID, "error", err)
+	}
+	h.answerGame(w, r, http.StatusOK, email, booked, err)
 }
 
 // siteWords is the booking site's own words in err, or none.
@@ -100,6 +163,14 @@ func siteWords(site *sites.SiteError, err error) string {
 		return site.Message
 	}
 	return ""
+}
+
+// some is s, or nil when empty.
+func some(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func nonNil(s []string) []string {

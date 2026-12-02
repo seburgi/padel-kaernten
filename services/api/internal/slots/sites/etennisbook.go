@@ -47,6 +47,7 @@ var (
 	ErrSignIn      = errors.New("the booking site did not take the login")
 	ErrSlotGone    = errors.New("the court is no longer free for the whole game")
 	ErrRefused     = errors.New("the booking site refused")
+	ErrForm        = errors.New("the booking form has no such end or no payment by Spielguthaben")
 )
 
 // SiteError is the booking site's own words when it refuses.
@@ -96,6 +97,10 @@ type Preview struct {
 	Action string
 	// Notes are the form's other short lines (rules, hints), at most ten.
 	Notes []string
+	// Ends is the end the booking would pick, as the form names it, and
+	// Pays the payment by Spielguthaben; empty when the form has none,
+	// and the app would not book.
+	Ends, Pays string
 }
 
 // Field is one field of the booking form.
@@ -110,38 +115,103 @@ type Field struct {
 // court from start (minutes after midnight on day, Vienna) for minutes. It
 // sends nothing that books.
 func (c *Client) PreviewETennis(ctx context.Context, id, court, day string, start, minutes int, l Login) (Preview, error) {
+	o, err := c.open(ctx, id, court, day, start, minutes, l)
+	if err != nil {
+		return Preview{}, err
+	}
+	p := readForm(o.html)
+	p.CourtID, p.Slots = o.cid, o.slots
+	if f, err := fill(o.html, o.end); err == nil {
+		p.Ends, p.Pays = f.ends, f.pays
+	}
+	return p, nil
+}
+
+// Booked is what the booking site said to a booking.
+type Booked struct {
+	// Message is its own words, when it had any.
+	Message string
+}
+
+// BookETennis books court at venue id from start for minutes with l, paid
+// from the account's Spielguthaben: it opens the form as PreviewETennis
+// does, picks the end and the payment by Spielguthaben (never anything
+// else) and sends it as the page's button does.
+func (c *Client) BookETennis(ctx context.Context, id, court, day string, start, minutes int, l Login) (Booked, error) {
+	o, err := c.open(ctx, id, court, day, start, minutes, l)
+	if err != nil {
+		return Booked{}, err
+	}
+	f, err := fill(o.html, o.end)
+	if err != nil {
+		return Booked{}, err
+	}
+	var out struct {
+		Success flag            `json:"success"`
+		Msg     string          `json:"msg"`
+		Message string          `json:"message"`
+		Error   string          `json:"error"`
+		Login   flag            `json:"login"`
+		Nores   flag            `json:"nores"`
+		Modal   json.RawMessage `json:"modal"`
+	}
+	if err := o.s.post(ctx, o.base+"/ajax/"+strings.TrimPrefix(f.action, "/"), f.values, &out); err != nil {
+		return Booked{}, err
+	}
+	words := text(out.Msg + " " + out.Message + " " + out.Error)
+	switch {
+	case bool(out.Login):
+		return Booked{}, &SiteError{ErrSignIn, "Die Seite verlangt eine neue Anmeldung."}
+	case bool(out.Nores):
+		return Booked{}, &SiteError{ErrSlotGone, words}
+	case !bool(out.Success):
+		return Booked{}, &SiteError{ErrRefused, words}
+	}
+	return Booked{Message: words}, nil
+}
+
+// opened is a signed-in session with the booking form open.
+type opened struct {
+	s          *Client
+	base       string
+	html       string
+	cid, slots int
+	end        time.Time
+}
+
+func (c *Client) open(ctx context.Context, id, court, day string, start, minutes int, l Login) (opened, error) {
 	v, ok := bookable(id)
 	if !ok {
-		return Preview{}, ErrNotBookable
+		return opened{}, ErrNotBookable
 	}
 	date, err := time.ParseInLocation(time.DateOnly, day, Vienna)
 	if err != nil {
-		return Preview{}, err
+		return opened{}, err
 	}
 	jar, _ := cookiejar.New(nil)
 	s := &Client{HTTP: &http.Client{Timeout: c.HTTP.Timeout, Transport: c.HTTP.Transport, Jar: jar}, Now: c.Now}
 	page := fmt.Sprintf("%s/reservierung?c=%d&d=%d", v.BaseURL, v.CategoryID, date.Unix())
 	if _, err := s.read(ctx, http.MethodGet, page, nil); err != nil { // the session's cookie
-		return Preview{}, err
+		return opened{}, err
 	}
 	var in struct {
 		Success flag   `json:"success"`
 		Message string `json:"message"`
 	}
 	if err := s.post(ctx, v.BaseURL+"/ajax/user/login", url.Values{"username": {l.Username}, "password": {l.Password}}, &in); err != nil {
-		return Preview{}, err
+		return opened{}, err
 	}
 	if !in.Success {
-		return Preview{}, &SiteError{ErrSignIn, text(in.Message)}
+		return opened{}, &SiteError{ErrSignIn, text(in.Message)}
 	}
 	body, err := s.read(ctx, http.MethodGet, page, nil)
 	if err != nil {
-		return Preview{}, err
+		return opened{}, err
 	}
 	begin := time.Date(date.Year(), date.Month(), date.Day(), start/60, start%60, 0, 0, Vienna)
 	cid, slots, err := etennisSlot(body, date, court, begin, minutes)
 	if err != nil {
-		return Preview{}, err
+		return opened{}, err
 	}
 	var form struct {
 		Success flag   `json:"success"`
@@ -155,19 +225,18 @@ func (c *Client) PreviewETennis(ctx context.Context, id, court, day string, star
 		"c": {strconv.Itoa(cid)}, "a": {""}, "begin": {strconv.FormatInt(begin.Unix(), 10)}, "id": {""},
 		"slots": {strconv.Itoa(slots)}, "edit": {"0"}, "prid": {""},
 	}, &form); err != nil {
-		return Preview{}, err
+		return opened{}, err
 	}
 	switch {
 	case bool(form.Login):
-		return Preview{}, &SiteError{ErrSignIn, "Die Seite verlangt eine neue Anmeldung."}
+		return opened{}, &SiteError{ErrSignIn, "Die Seite verlangt eine neue Anmeldung."}
 	case bool(form.Nores):
-		return Preview{}, &SiteError{ErrSlotGone, text(form.Msg)}
+		return opened{}, &SiteError{ErrSlotGone, text(form.Msg)}
 	case !bool(form.Success):
-		return Preview{}, &SiteError{ErrRefused, text(form.Error + " " + form.Msg)}
+		return opened{}, &SiteError{ErrRefused, text(form.Error + " " + form.Msg)}
 	}
-	p := readForm(form.HTML)
-	p.CourtID, p.Slots = cid, slots
-	return p, nil
+	end := begin.Add(time.Duration(minutes) * time.Minute)
+	return opened{s: s, base: v.BaseURL, html: form.HTML, cid: cid, slots: slots, end: end}, nil
 }
 
 func (c *Client) read(ctx context.Context, method, target string, form url.Values) (string, error) {
@@ -319,7 +388,7 @@ var (
 	fmChoices  = regexp.MustCompile(`(?is)<select\b.*?</select>|<label\b.*?</label>|<h2\b.*?</h2>`)
 	fmSpace    = regexp.MustCompile(`\s+`)
 	fmPayment  = regexp.MustCompile(`(?i)zahl|pay|bezahl|guthaben|credit`)
-	fmDuration = regexp.MustCompile(`(?i)dauer|duration|length|ende|end\b|bis\b|slots`)
+	fmDuration = regexp.MustCompile(`(?i)dauer|duration|length|end|bis\b|slots`)
 )
 
 // readForm reads the booking form the site sent: its fields, prices, the
@@ -367,17 +436,13 @@ func readForm(page string) Preview {
 	}
 	// The text around the fields; choices and their labels are read above.
 	plain := fmChoices.ReplaceAllString(fmScript.ReplaceAllString(page, " "), " ")
-	credit := ""
 	for _, line := range strings.Split(fmTags.ReplaceAllString(strings.NewReplacer("<br", "\n<br", "</", "\n</").Replace(plain), " "), "\n") {
 		line = text(line)
 		switch {
 		case line == "":
-		case strings.Contains(strings.ToLower(line), "guthaben"):
-			if p.Credit == "" || credit == "" && fmEuro.MatchString(line) {
+		case strings.Contains(strings.ToLower(line), "guthaben") && fmEuro.MatchString(line):
+			if p.Credit == "" {
 				p.Credit = line
-			}
-			if fmEuro.MatchString(line) {
-				credit = line
 			}
 		case len(p.Notes) < 10 && len(line) > 3 && len(line) < 200:
 			p.Notes = append(p.Notes, line)
@@ -417,4 +482,162 @@ func text(s string) string {
 		s = string(r[:300])
 	}
 	return s
+}
+
+// filled is the booking form as the page's button would send it.
+type filled struct {
+	action     string
+	values     url.Values
+	ends, pays string
+}
+
+var (
+	fmButton  = regexp.MustCompile(`(?is)<(?:a|button|div|span|input)\b([^>]*\bdata-path="[^"]*"[^>]*)>`)
+	fmData    = regexp.MustCompile(`(?is)\bdata-([a-z0-9-]+)\s*=\s*"([^"]*)"`)
+	fmForm    = regexp.MustCompile(`(?is)<form\b([^>]*)>(.*?)</form>`)
+	fmOptAttr = regexp.MustCompile(`(?is)<option\b([^>]*)>(.*?)</option>`)
+	fmArea    = regexp.MustCompile(`(?is)<textarea\b([^>]*)>(.*?)</textarea>`)
+	fmChecked = regexp.MustCompile(`(?i)\bchecked\b`)
+	fmOff     = regexp.MustCompile(`(?i)\bdisabled\b`)
+	fmPicked  = regexp.MustCompile(`(?i)\bselected\b`)
+	fmCredit  = regexp.MustCompile(`(?i)guthaben`)
+	fmSave    = regexp.MustCompile(`(?i)reserv|save|book`)
+)
+
+// fill reads the booking form and fills it as Seb would: the end at end,
+// payment by Spielguthaben. It refuses a form without either.
+func fill(page string, end time.Time) (filled, error) {
+	buttons := fmButton.FindAllStringSubmatch(page, -1)
+	if len(buttons) == 0 {
+		return filled{}, &SiteError{ErrForm, "Das Formular hat keinen Knopf zum Buchen."}
+	}
+	button := buttons[len(buttons)-1][1]
+	for _, b := range buttons {
+		if fmSave.MatchString(attr(b[1], "data-path")) {
+			button = b[1]
+		}
+	}
+	f := filled{action: attr(button, "data-path"), values: url.Values{}}
+	scope := page
+	forms := fmForm.FindAllStringSubmatch(page, -1)
+	if cls := attr(button, "data-class"); cls != "" {
+		for _, m := range forms {
+			if strings.Contains(" "+attr(m[1], "class")+" ", " "+cls+" ") {
+				scope = m[2]
+			}
+		}
+	} else if len(forms) > 0 {
+		scope = forms[0][2]
+	}
+	hhmm := end.Format("15:04")
+	endSet, paySet := false, false
+	// Selects: the one for the end picks it, a payment select the credit;
+	// any other keeps what is selected (or its first option).
+	for _, m := range fmSelect.FindAllStringSubmatch(scope, -1) {
+		name := attr(m[1], "name")
+		if name == "" || fmOff.MatchString(m[1]) {
+			continue
+		}
+		type option struct{ value, label string }
+		var opts []option
+		chosen := -1
+		for i, o := range fmOptAttr.FindAllStringSubmatch(m[2], -1) {
+			label := text(o[2])
+			value := label
+			if strings.Contains(strings.ToLower(o[1]), "value=") {
+				value = attr(o[1], "value")
+			}
+			opts = append(opts, option{value, label})
+			if chosen < 0 && fmPicked.MatchString(o[1]) {
+				chosen = i
+			}
+		}
+		if len(opts) == 0 {
+			continue
+		}
+		if chosen < 0 {
+			chosen = 0
+		}
+		switch {
+		case fmDuration.MatchString(name):
+			chosen = -1
+			for i, o := range opts {
+				if o.value == strconv.FormatInt(end.Unix(), 10) || strings.Contains(o.label, hhmm) || strings.Contains(o.value, hhmm) {
+					chosen = i
+					f.ends = o.label
+					endSet = true
+					break
+				}
+			}
+			if chosen < 0 {
+				return filled{}, &SiteError{ErrForm, "Im Formular gibt es kein Ende um " + hhmm + "."}
+			}
+		case fmPayment.MatchString(name):
+			chosen = -1
+			for i, o := range opts {
+				if fmCredit.MatchString(o.label) {
+					chosen = i
+					f.pays = o.label
+					paySet = true
+					break
+				}
+			}
+			if chosen < 0 {
+				return filled{}, &SiteError{ErrForm, "Im Formular gibt es keine Zahlung mit Guthaben."}
+			}
+		}
+		f.values.Add(name, opts[chosen].value)
+	}
+	// Inputs: radios and checkboxes only when checked, except that the
+	// payment's radio is the one by Spielguthaben.
+	for _, m := range fmTag.FindAllStringSubmatch(scope, -1) {
+		if !strings.EqualFold(m[1], "input") {
+			continue
+		}
+		name, kind := attr(m[2], "name"), strings.ToLower(attr(m[2], "type"))
+		if name == "" || fmOff.MatchString(m[2]) || kind == "submit" || kind == "button" || kind == "file" || kind == "image" {
+			continue
+		}
+		value := attr(m[2], "value")
+		switch {
+		case kind == "radio" && fmPayment.MatchString(name):
+			if l := label(scope, attr(m[2], "id")); fmCredit.MatchString(l) && !paySet {
+				f.values.Set(name, value)
+				f.pays, paySet = l, true
+			}
+		case kind == "radio" || kind == "checkbox":
+			if fmChecked.MatchString(m[2]) {
+				if value == "" {
+					value = "on"
+				}
+				f.values.Add(name, value)
+			}
+		default:
+			f.values.Add(name, value)
+		}
+	}
+	for _, m := range fmArea.FindAllStringSubmatch(scope, -1) {
+		if name := attr(m[1], "name"); name != "" && !fmOff.MatchString(m[1]) {
+			f.values.Add(name, html.UnescapeString(m[2]))
+		}
+	}
+	if !endSet || !paySet {
+		return filled{}, &SiteError{ErrForm, "Das Formular hat kein passendes Ende oder keine Zahlung mit Guthaben."}
+	}
+	// What the button carries, as jQuery's data() names it.
+	for _, d := range fmData.FindAllStringSubmatch(button, -1) {
+		f.values.Set(camel(d[1]), html.UnescapeString(d[2]))
+	}
+	return f, nil
+}
+
+// camel is a data attribute's name as jQuery's data() gives it.
+func camel(s string) string {
+	parts := strings.Split(strings.ToLower(s), "-")
+	for i := 1; i < len(parts); i++ {
+		if parts[i] != "" {
+			parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
+		}
+	}
+	return strings.Join(parts, "")
 }

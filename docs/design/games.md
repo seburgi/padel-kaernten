@@ -67,8 +67,9 @@
 - **Only the proposer books and cancels** (`PATCH
   /api/v1/games/{gameId}`): booking happens on the venue's own page (the
   app links to it), and "Gebucht" tells the others. Anyone else gets 403. At Padel Ten, Seb (the owner) also has "Bei Padel Ten buchen" on his
-  own proposed games (`canBook`), which for now opens the venue's booking
-  form with his login and shows what it would book, without booking
+  own proposed games (`canBook`): it shows what Padel Ten's form would
+  book with his login, and "Jetzt buchen" books it from his Spielguthaben
+  and marks it Gebucht, never within 24 hours of the game
   (`booking-sites.md`).
 - **Access code** (Seb, 2026-11-19; `games.code`, migration 0011): some
   venues, like Padel Ten, send a code to type in at the door. Whoever
