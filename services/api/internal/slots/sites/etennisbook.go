@@ -127,7 +127,7 @@ func (c *Client) PreviewETennis(ctx context.Context, id, court, day string, star
 	}
 	p := readForm(o.html)
 	p.CourtID, p.Slots = o.cid, o.slots
-	p.Clues = clues(o.html)
+	p.Clues = append(clues(o.html), skeleton(o.html)...)
 	if f, err := fill(o.html, o.end); err == nil {
 		p.Ends, p.Pays = f.ends, f.pays
 		said, err := o.check(ctx, &f)
@@ -194,6 +194,7 @@ type opened struct {
 	base       string
 	html       string
 	cid, slots int
+	category   int
 	begin, end time.Time
 }
 
@@ -254,7 +255,7 @@ func (c *Client) open(ctx context.Context, id, court, day string, start, minutes
 		return opened{}, &SiteError{ErrRefused, text(form.Error + " " + form.Msg)}
 	}
 	end := begin.Add(time.Duration(minutes) * time.Minute)
-	return opened{s: s, base: v.BaseURL, html: form.HTML, cid: cid, slots: slots, begin: begin, end: end}, nil
+	return opened{s: s, base: v.BaseURL, html: form.HTML, cid: cid, slots: slots, category: v.CategoryID, begin: begin, end: end}, nil
 }
 
 func (c *Client) read(ctx context.Context, method, target string, form url.Values) (string, error) {
@@ -817,6 +818,47 @@ func fieldShapes(at, page string) []string {
 	return out
 }
 
+var (
+	fmAnyTag = regexp.MustCompile(`(?s)<([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>`)
+	fmAttrs  = regexp.MustCompile(`([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?`)
+	fmWord   = regexp.MustCompile(`^[\w\s\-\[\]#.:/]{0,80}$`)
+	fmSkip   = regexp.MustCompile(`(?i)^(svg|path|i|br|span|b|strong|p|h\d|img|use|g|circle)$`)
+)
+
+// skeleton is the booking form's tags without their words, for the log:
+// each tag with its id, class, name, type, for, the data-* attributes and
+// its value, those only where they cannot carry a name, at most 400.
+func skeleton(page string) []string {
+	var out []string
+	for _, m := range fmAnyTag.FindAllStringSubmatch(page, -1) {
+		if fmSkip.MatchString(m[1]) || len(out) >= 400 {
+			continue
+		}
+		line := []string{"tag: " + strings.ToLower(m[1])}
+		for _, a := range fmAttrs.FindAllStringSubmatch(m[2], -1) {
+			name, value := strings.ToLower(a[1]), a[2]+a[3]
+			switch {
+			case name == "checked" || name == "selected" || name == "disabled" || name == "required" || name == "multiple":
+				line = append(line, name)
+			case name == "value" || strings.HasPrefix(name, "data-"):
+				if !fmPlain.MatchString(value) && !fmToken.MatchString(value) {
+					value = fmt.Sprintf("(%d)", len(value))
+				}
+				line = append(line, fmt.Sprintf("%s=%q", name, value))
+			case name == "id" || name == "class" || name == "name" || name == "type" || name == "for":
+				if !fmWord.MatchString(value) {
+					value = fmt.Sprintf("(%d)", len(value))
+				}
+				line = append(line, fmt.Sprintf("%s=%q", name, value))
+			case name == "style" && strings.Contains(value, "display"):
+				line = append(line, fmt.Sprintf("style=%q", fmSpace.ReplaceAllString(value, " ")))
+			}
+		}
+		out = append(out, strings.Join(line, " "))
+	}
+	return out
+}
+
 // check asks the site about the filled form, as the page does whenever
 // the end changes (POST /ajax/reservation/check, the form's fields). Its
 // answer brings the payment section (the payment choices and how the price
@@ -832,6 +874,7 @@ func (o opened) check(ctx context.Context, f *filled) (said []string, err error)
 	}
 	ask.Set("starttime", strconv.FormatInt(o.begin.Unix(), 10))
 	ask.Set("court", strconv.Itoa(o.cid))
+	ask.Set("court_category", strconv.Itoa(o.category))
 	raw, err := o.s.read(ctx, http.MethodPost, o.base+"/ajax/reservation/check", ask)
 	if err != nil {
 		return nil, err

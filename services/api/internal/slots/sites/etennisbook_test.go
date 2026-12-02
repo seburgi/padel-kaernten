@@ -269,7 +269,7 @@ func TestBookETennis(t *testing.T) {
 	}
 	end := time.Date(2026, 12, 4, 19, 30, 0, 0, Vienna).Unix()
 	if f.asked.Get("payment") != "credit" || f.asked.Get("endtime") != fmt.Sprint(end) || f.asked.Get("path") != "" ||
-		f.asked.Get("starttime") != fmt.Sprint(time.Date(2026, 12, 4, 18, 0, 0, 0, Vienna).Unix()) || f.asked.Get("court") != "15428" {
+		f.asked.Get("starttime") != fmt.Sprint(time.Date(2026, 12, 4, 18, 0, 0, 0, Vienna).Unix()) || f.asked.Get("court") != "15428" || f.asked.Get("court_category") != "5191" {
 		t.Errorf("check asked %s", f.asked.Encode())
 	}
 	if clues := strings.Join(p.Clues, "\n"); !strings.Contains(clues, "check keys: paymentOptions,selectedPaymentOption,submit,success,units") ||
@@ -374,6 +374,24 @@ func TestShapeOf(t *testing.T) {
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %s in\n%s", want, all)
+		}
+	}
+}
+
+func TestSkeleton(t *testing.T) {
+	got := strings.Join(skeleton(padelTenForm()+`<div id="x" data-player="Anna Huber" class="Anna Huber's & co" style="display:none"><svg></svg></div>`), "\n")
+	if strings.Contains(got, "Anna") || strings.Contains(got, "Seb") || strings.Contains(got, "svg") {
+		t.Errorf("words in the skeleton:\n%s", got)
+	}
+	for _, want := range []string{
+		`tag: input type="radio" name="payment" id="pay-credit" value="credit"`,
+		`tag: input type="radio" name="payment" id="pay-cash" value="cash" checked`,
+		`tag: form class="reservation-form" data-parsley-validate=""`,
+		`tag: div id="x" data-player="(10)" class="(17)" style="display:none"`,
+		`tag: label for="pay-credit"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in\n%s", want, got)
 		}
 	}
 }
