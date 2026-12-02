@@ -273,8 +273,10 @@ func TestBookETennis(t *testing.T) {
 		t.Errorf("check asked %s", f.asked.Encode())
 	}
 	if clues := strings.Join(p.Clues, "\n"); !strings.Contains(clues, "check keys: paymentOptions,selectedPaymentOption,submit,success,units") ||
-		!strings.Contains(clues, `check field: splitpriceoption radio "2" checked=true`) ||
-		!strings.Contains(clues, `submit: var submitData = {endtime: $("#endtime").val()};`) || !strings.Contains(clues, `check field: payment radio "credit_euro" checked=false`) {
+		!strings.Contains(clues, `check paymentOptions.content field: name="splitpriceoption" radio id="splitpriceoption2" value="2" checked=true`) ||
+		!strings.Contains(clues, `check paymentOptions.content select "split": 2 options, selected "4"`) ||
+		!strings.Contains(clues, `check units.count: 2`) || !strings.Contains(clues, `check selectedPaymentOption: "credit_euro"`) ||
+		!strings.Contains(clues, `submit: var submitData = {endtime: $("#endtime").val()};`) || !strings.Contains(clues, `field: name="payment" radio id="c-credit" value="credit_euro" checked=false`) {
 		t.Errorf("clues %s", clues)
 	}
 	want := url.Values{"endtime": {fmt.Sprint(end)}, "promotioncode": {""}, "payment": {"credit_euro"}, "agb": {"1"},
@@ -301,6 +303,7 @@ func TestBookETennis(t *testing.T) {
 		{"signed out", padelTenForm(), `{"login":true}`, 90, ErrSignIn, ""},
 		{"not JSON", padelTenForm(), `<html>`, 90, nil, ""},
 		{"check not JSON", padelTenForm(), "check:<html>", 90, nil, ""},
+		{"check not ready", padelTenForm(), `check:{"success":1,"submit":0,"submitStatus":"Spieler fehlen"}`, 90, ErrForm, "Padel Ten meldet das Formular noch nicht als fertig. Spieler fehlen"},
 		{"check refused", padelTenForm(), `check:{"success":0,"error":"Startzeit fehlerhaft"}`, 90, ErrRefused, "Startzeit fehlerhaft"},
 		{"check without credit", padelTenForm(), "check:" + strings.ReplaceAll(padelTenCheck(), "Wertguthaben", "Karte"), 90, ErrForm, "Padel Ten bietet keine Zahlung mit Guthaben an."},
 		{"check without the end", padelTenForm(), "check:" + strings.NewReplacer("19:30 Uhr", "später", fmt.Sprint(end), "0").Replace(padelTenCheck()), 90, ErrForm, ""},
@@ -344,5 +347,33 @@ func TestPaymentSelect(t *testing.T) {
 	}
 	if camel("court-id") != "courtId" || camel("x--y") != "xY" {
 		t.Error(camel("court-id"), camel("x--y"))
+	}
+}
+
+func TestShapeOf(t *testing.T) {
+	raw := `{"players":{"content":"<input id=\"players\" name=\"players\" value=\"12|Anna Huber;\"><select name=\"anzplayers\"><option value=\"3\" selected>3</option></select>"},
+"playerSubmit":"Anna Huber","submitStatus":"Bitte Spieler wählen","list":[1,2],"n":4,"split":"1;2"}`
+	var obj map[string]json.RawMessage
+	_ = json.Unmarshal([]byte(raw), &obj)
+	var got []string
+	for _, k := range []string{"players", "playerSubmit", "submitStatus", "list", "n", "split"} {
+		got = append(got, shapeOf("check "+k, obj[k], 0)...)
+	}
+	got = append(got, shapeOf("check x", json.RawMessage(`{`), 0)...)
+	all := strings.Join(got, "\n")
+	if strings.Contains(all, "Anna") {
+		t.Errorf("a name in the log:\n%s", all)
+	}
+	for _, want := range []string{
+		`check players: {content}`,
+		`check players.content field: name="players" text id="players" value="(14 characters)"`,
+		`check players.content select "anzplayers": 1 options, selected "3"`,
+		`check playerSubmit: text (10 characters)`,
+		`check submitStatus: "Bitte Spieler wählen"`,
+		`check list: list of 2`, `check n: 4`, `check split: "1;2"`, `check x: (not JSON)`,
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no %s in\n%s", want, all)
+		}
 	}
 }

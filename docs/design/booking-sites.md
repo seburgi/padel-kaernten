@@ -141,8 +141,9 @@ anyone else's.
   (field names, kinds, required, how many options), never the options
   themselves, which may list players by name. It asks
   `reservation/check` too, and its clues log that answer's keys and
-  the payment section's fields (values only for payment and split
-  fields), and the script lines before the page's own call to it
+  the shape of every part of the check's answer (`sites.shapeOf`:
+  objects by their keys, HTML by its fields, values only where they
+  cannot carry a name), and the script lines before the page's own call to it
   (`submit: …`), how the page builds what it asks. Nothing that books is sent.
 - **Booking** (`POST /api/v1/games/{id}/booking`, "Jetzt buchen" in the
   sheet) opens the form anew and fills it as the page would send it
@@ -153,7 +154,10 @@ anyone else's.
   `data()` names them. Then, as the page does whenever the end changes,
   `POST /ajax/reservation/check` with the fields plus `starttime` (Unix
   seconds) and `court` (its id), which the form lacks (without them:
-  "Startzeit fehlerhaft"); `success` 0 refuses, nothing saved. Its
+  "Startzeit fehlerhaft"); `success` 0 refuses, nothing saved, and so
+  does `submit` 0 (Padel Ten does not call the form ready; seen
+  2026-12-02 with keys `players`, `playerSubmit`, `submitStatus`,
+  `addons`, while the save said "splitFactor invalid 1"). Its
   JSON brings `units.content` (the ends again, picked anew) and
   `paymentOptions.content`, the payment section with the payment by
   Guthaben (`credit_euro`) and how the price is split

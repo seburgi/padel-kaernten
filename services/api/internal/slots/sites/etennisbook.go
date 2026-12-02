@@ -8,6 +8,7 @@ package sites
 // stops there and never sends the form, so nothing is booked yet.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -732,7 +733,89 @@ func clues(page string) []string {
 	return append(out, around...)
 }
 
-var fmSplit = regexp.MustCompile(`(?i)split|payment|factor`)
+var (
+	// fmPlain is a value that cannot carry a name: digits and separators.
+	fmPlain = regexp.MustCompile(`^[0-9.,;:|_ +-]{0,40}$`)
+	// fmToken in a field fmChoice names is the site's own word, such as
+	// credit_euro for the payment.
+	fmToken  = regexp.MustCompile(`^[a-z0-9_]{1,30}$`)
+	fmChoice = regexp.MustCompile(`(?i)payment|split|option`)
+	// fmSays are the answer's keys whose words are the site's own, never
+	// a person's.
+	fmSays = regexp.MustCompile(`(?i)^(submit|submitstatus|success|error|msg|message|selectedpaymentoption|selectedpayment|startpayment|duration|price|count|promotioncode)$`)
+)
+
+// shapeOf is what a part of the check's answer looks like, for the log:
+// scalars as they are where they cannot name anyone, objects by their
+// keys (one level deep), HTML by its fields. Never a name.
+func shapeOf(at string, raw json.RawMessage, depth int) []string {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return []string{at + ": (not JSON)"}
+	}
+	key := at[strings.LastIndexAny(at, " .")+1:]
+	switch x := v.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out := []string{at + ": {" + strings.Join(keys, ",") + "}"}
+		if depth == 0 {
+			var obj map[string]json.RawMessage
+			_ = json.Unmarshal(raw, &obj)
+			for _, k := range keys {
+				out = append(out, shapeOf(at+"."+k, obj[k], 1)...)
+			}
+		}
+		return out
+	case []any:
+		return []string{fmt.Sprintf("%s: list of %d", at, len(x))}
+	case string:
+		if strings.Contains(x, "<") {
+			return append([]string{fmt.Sprintf("%s: HTML (%d characters)", at, len(x))}, fieldShapes(at, x)...)
+		}
+		if fmPlain.MatchString(x) || fmSays.MatchString(key) {
+			r := []rune(text(x))
+			return []string{fmt.Sprintf("%s: %q", at, string(r[:min(len(r), 200)]))}
+		}
+		return []string{fmt.Sprintf("%s: text (%d characters)", at, len(x))}
+	default:
+		return []string{fmt.Sprintf("%s: %v", at, x)}
+	}
+}
+
+// fieldShapes are the form fields in page: name, kind, id, and the value
+// only where it cannot carry a name.
+func fieldShapes(at, page string) []string {
+	var out []string
+	for _, m := range fmTag.FindAllStringSubmatch(page, -1) {
+		kind := strings.ToLower(m[1])
+		if kind == "input" {
+			kind = cmp.Or(strings.ToLower(attr(m[2], "type")), "text")
+		}
+		value := attr(m[2], "value")
+		if shown := fmPlain.MatchString(value) || fmToken.MatchString(value) && fmChoice.MatchString(attr(m[2], "name")); !shown {
+			value = fmt.Sprintf("(%d characters)", len(value))
+		}
+		out = append(out, fmt.Sprintf("%s field: name=%q %s id=%q value=%q checked=%v disabled=%v", at, attr(m[2], "name"), kind,
+			attr(m[2], "id"), value, fmChecked.MatchString(m[2]), fmOff.MatchString(m[2])))
+	}
+	for _, m := range fmSelect.FindAllStringSubmatch(page, -1) {
+		opts := fmOptAttr.FindAllStringSubmatch(m[2], -1)
+		picked := ""
+		for _, o := range opts {
+			if fmPicked.MatchString(o[1]) {
+				if picked = attr(o[1], "value"); !fmPlain.MatchString(picked) {
+					picked = "(text)"
+				}
+			}
+		}
+		out = append(out, fmt.Sprintf("%s select %q: %d options, selected %q", at, attr(m[1], "name"), len(opts), picked))
+	}
+	return out
+}
 
 // check asks the site about the filled form, as the page does whenever
 // the end changes (POST /ajax/reservation/check, the form's fields). Its
@@ -763,10 +846,8 @@ func (o opened) check(ctx context.Context, f *filled) (said []string, err error)
 	}
 	sort.Strings(keys)
 	said = append(said, "check keys: "+strings.Join(keys, ","))
-	for _, k := range []string{"selectedPaymentOption", "submit", "success", "error", "msg"} {
-		if v, ok := answer[k]; ok {
-			said = append(said, "check "+k+": "+text(string(v)))
-		}
+	for _, k := range keys {
+		said = append(said, shapeOf("check "+k, answer[k], 0)...)
 	}
 	if v, ok := answer["success"]; ok {
 		var yes flag
@@ -779,6 +860,14 @@ func (o opened) check(ctx context.Context, f *filled) (said []string, err error)
 				}
 			}
 			return said, &SiteError{ErrRefused, text(strings.Join(words, " "))}
+		}
+	}
+	if v, ok := answer["submit"]; ok {
+		var yes flag
+		if err := json.Unmarshal(v, &yes); err != nil || !yes {
+			var why string
+			_ = json.Unmarshal(answer["submitStatus"], &why)
+			return said, &SiteError{ErrForm, text("Padel Ten meldet das Formular noch nicht als fertig. " + why)}
 		}
 	}
 	var nested struct {
@@ -804,19 +893,6 @@ func (o opened) check(ctx context.Context, f *filled) (said []string, err error)
 	pay := section("paymentOptions")
 	if pay == "" {
 		return said, nil
-	}
-	// The payment section's fields, as the page would serialize them.
-	for _, m := range fmTag.FindAllStringSubmatch(pay, -1) {
-		name, kind := attr(m[2], "name"), strings.ToLower(m[1])
-		if strings.EqualFold(m[1], "input") {
-			kind = strings.ToLower(attr(m[2], "type"))
-		}
-		shown := attr(m[2], "value")
-		if !fmSplit.MatchString(name) {
-			shown = fmt.Sprintf("(%d characters)", len(shown))
-		}
-		said = append(said, fmt.Sprintf("check field: %s %s %q checked=%v disabled=%v", name, kind, shown,
-			fmChecked.MatchString(m[2]), fmOff.MatchString(m[2])))
 	}
 	g := filled{values: url.Values{}, data: url.Values{}}
 	g.inputs(pay)
