@@ -18,6 +18,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -128,6 +129,14 @@ func (c *Client) PreviewETennis(ctx context.Context, id, court, day string, star
 	p.Clues = clues(o.html)
 	if f, err := fill(o.html, o.end); err == nil {
 		p.Ends, p.Pays = f.ends, f.pays
+		said, err := o.check(ctx, &f)
+		p.Clues = append(p.Clues, said...)
+		if err != nil {
+			p.Clues = append(p.Clues, "check: "+err.Error())
+			p.Ends, p.Pays = "", ""
+		} else {
+			p.Ends, p.Pays = f.ends, f.pays
+		}
 	}
 	return p, nil
 }
@@ -160,7 +169,10 @@ func (c *Client) BookETennis(ctx context.Context, id, court, day string, start, 
 		Nores   flag            `json:"nores"`
 		Modal   json.RawMessage `json:"modal"`
 	}
-	if err := o.s.post(ctx, o.base+"/ajax/"+strings.TrimPrefix(f.action, "/"), f.values, &out); err != nil {
+	if _, err := o.check(ctx, &f); err != nil {
+		return Booked{}, err
+	}
+	if err := o.s.post(ctx, o.base+"/ajax/"+strings.TrimPrefix(f.action, "/"), f.sent(), &out); err != nil {
 		return Booked{}, err
 	}
 	words := text(out.Msg + " " + out.Message + " " + out.Error)
@@ -491,9 +503,22 @@ func text(s string) string {
 
 // filled is the booking form as the page's button would send it.
 type filled struct {
-	action     string
-	values     url.Values
-	ends, pays string
+	action string
+	// values are the form's fields, data what the button carries.
+	values, data url.Values
+	ends, pays   string
+}
+
+// sent is what the button sends: the fields and its data.
+func (f filled) sent() url.Values {
+	out := url.Values{}
+	for k, v := range f.values {
+		out[k] = append([]string(nil), v...)
+	}
+	for k, v := range f.data {
+		out[k] = append([]string(nil), v...)
+	}
+	return out
 }
 
 var (
@@ -522,7 +547,7 @@ func fill(page string, end time.Time) (filled, error) {
 			button = b[1]
 		}
 	}
-	f := filled{action: attr(button, "data-path"), values: url.Values{}}
+	f := filled{action: attr(button, "data-path"), values: url.Values{}, data: url.Values{}}
 	scope := page
 	forms := fmForm.FindAllStringSubmatch(page, -1)
 	if cls := attr(button, "data-class"); cls != "" {
@@ -593,8 +618,22 @@ func fill(page string, end time.Time) (filled, error) {
 		}
 		f.values.Add(name, opts[chosen].value)
 	}
-	// Inputs: radios and checkboxes only when checked, except that the
-	// payment's radio is the one by Spielguthaben.
+	f.inputs(scope)
+	paySet = paySet || f.pays != ""
+	if !endSet || !paySet {
+		return filled{}, &SiteError{ErrForm, "Das Formular hat kein passendes Ende oder keine Zahlung mit Guthaben."}
+	}
+	// What the button carries, as jQuery's data() names it.
+	for _, d := range fmData.FindAllStringSubmatch(button, -1) {
+		f.data.Set(camel(d[1]), html.UnescapeString(d[2]))
+	}
+	return f, nil
+}
+
+// inputs adds scope's inputs and textareas to f as the page serializes
+// them: radios and checkboxes only when checked, except that the payment's
+// radio is the one by Spielguthaben (setting f.pays), unless f pays already.
+func (f *filled) inputs(scope string) {
 	for _, m := range fmTag.FindAllStringSubmatch(scope, -1) {
 		if !strings.EqualFold(m[1], "input") {
 			continue
@@ -606,9 +645,9 @@ func fill(page string, end time.Time) (filled, error) {
 		value := attr(m[2], "value")
 		switch {
 		case kind == "radio" && fmPayment.MatchString(name):
-			if l := label(scope, attr(m[2], "id")); fmCredit.MatchString(l) && !paySet {
+			if l := label(scope, attr(m[2], "id")); fmCredit.MatchString(l) && f.pays == "" {
 				f.values.Set(name, value)
-				f.pays, paySet = l, true
+				f.pays = l
 			}
 		case kind == "radio" || kind == "checkbox":
 			if fmChecked.MatchString(m[2]) {
@@ -626,14 +665,6 @@ func fill(page string, end time.Time) (filled, error) {
 			f.values.Add(name, html.UnescapeString(m[2]))
 		}
 	}
-	if !endSet || !paySet {
-		return filled{}, &SiteError{ErrForm, "Das Formular hat kein passendes Ende oder keine Zahlung mit Guthaben."}
-	}
-	// What the button carries, as jQuery's data() names it.
-	for _, d := range fmData.FindAllStringSubmatch(button, -1) {
-		f.values.Set(camel(d[1]), html.UnescapeString(d[2]))
-	}
-	return f, nil
 }
 
 // camel is a data attribute's name as jQuery's data() gives it.
@@ -686,4 +717,119 @@ func clues(page string) []string {
 		add("split: " + m)
 	}
 	return out
+}
+
+var fmSplit = regexp.MustCompile(`(?i)split|payment|factor`)
+
+// check asks the site about the filled form, as the page does whenever
+// the end changes (POST /ajax/reservation/check, the form's fields). Its
+// answer brings the payment section (the payment choices and how the price
+// is split) and the ends again; their fields join f, the end and the
+// payment by Spielguthaben picked anew. said is what the answer held, for
+// the preview's log: keys, the payment choice, its fields' shape.
+func (o opened) check(ctx context.Context, f *filled) (said []string, err error) {
+	raw, err := o.s.read(ctx, http.MethodPost, o.base+"/ajax/reservation/check", f.values)
+	if err != nil {
+		return nil, err
+	}
+	var answer map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &answer); err != nil {
+		return nil, fmt.Errorf("reservation/check: not JSON: %w", err)
+	}
+	keys := make([]string, 0, len(answer))
+	for k := range answer {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	said = append(said, "check keys: "+strings.Join(keys, ","))
+	for _, k := range []string{"selectedPaymentOption", "submit", "success", "error", "msg"} {
+		if v, ok := answer[k]; ok {
+			said = append(said, "check "+k+": "+text(string(v)))
+		}
+	}
+	var nested struct {
+		Content string `json:"content"`
+		Count   any    `json:"count"`
+	}
+	section := func(k string) string {
+		nested.Content = ""
+		if v, ok := answer[k]; ok {
+			_ = json.Unmarshal(v, &nested)
+		}
+		return nested.Content
+	}
+	if units := section("units"); units != "" {
+		page := `<select name="endtime">` + units + `</select>`
+		g, err := fill(page+`<input type="radio" name="payment" id="x"><label for="x">Guthaben</label><a data-path="x">`, o.end)
+		if err != nil {
+			return said, err
+		}
+		f.values.Set("endtime", g.values.Get("endtime"))
+		f.ends = g.ends
+	}
+	pay := section("paymentOptions")
+	if pay == "" {
+		return said, nil
+	}
+	// The payment section's fields, as the page would serialize them.
+	for _, m := range fmTag.FindAllStringSubmatch(pay, -1) {
+		name, kind := attr(m[2], "name"), strings.ToLower(m[1])
+		if strings.EqualFold(m[1], "input") {
+			kind = strings.ToLower(attr(m[2], "type"))
+		}
+		shown := attr(m[2], "value")
+		if !fmSplit.MatchString(name) {
+			shown = fmt.Sprintf("(%d characters)", len(shown))
+		}
+		said = append(said, fmt.Sprintf("check field: %s %s %q checked=%v disabled=%v", name, kind, shown,
+			fmChecked.MatchString(m[2]), fmOff.MatchString(m[2])))
+	}
+	g := filled{values: url.Values{}, data: url.Values{}}
+	g.inputs(pay)
+	for _, m := range fmSelect.FindAllStringSubmatch(pay, -1) {
+		name := attr(m[1], "name")
+		opts := fmOptAttr.FindAllStringSubmatch(m[2], -1)
+		if name == "" || fmOff.MatchString(m[1]) || len(opts) == 0 {
+			continue
+		}
+		o := opts[0]
+		for _, c := range opts {
+			if fmPicked.MatchString(c[1]) {
+				o = c
+				break
+			}
+		}
+		if fmPayment.MatchString(name) {
+			// A payment select pays by Spielguthaben, or not at all.
+			o = nil
+			for _, c := range opts {
+				if fmCredit.MatchString(c[2]) {
+					o, g.pays = c, text(c[2])
+					break
+				}
+			}
+			if o == nil {
+				continue
+			}
+		}
+		value := text(o[2])
+		if strings.Contains(strings.ToLower(o[1]), "value=") {
+			value = attr(o[1], "value")
+		}
+		g.values.Set(name, value)
+	}
+	for k, v := range g.values {
+		f.values[k] = v
+	}
+	offers := false
+	for _, m := range fmTag.FindAllStringSubmatch(pay, -1) {
+		offers = offers || fmPayment.MatchString(attr(m[2], "name"))
+	}
+	if g.pays != "" {
+		f.pays = g.pays
+	}
+	if offers && g.pays == "" || f.pays == "" {
+		return said, &SiteError{ErrForm, "Padel Ten bietet keine Zahlung mit Guthaben an."}
+	}
+	return said, nil
 }

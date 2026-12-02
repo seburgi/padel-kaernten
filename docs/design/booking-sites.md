@@ -139,14 +139,25 @@ anyone else's.
   `pays`), and `bookable` when it has both and the game starts more than
   24 hours from now. The log `booking preview` keeps the form's shape
   (field names, kinds, required, how many options), never the options
-  themselves, which may list players by name. Nothing is sent.
+  themselves, which may list players by name. It asks
+  `reservation/check` too, and its clues log that answer's keys and
+  the payment section's fields (values only for payment and split
+  fields). Nothing that books is sent.
 - **Booking** (`POST /api/v1/games/{id}/booking`, "Jetzt buchen" in the
   sheet) opens the form anew and fills it as the page would send it
   (`sites.fill`): every field as it stands (radios and checkboxes only
   when checked), the end select at the game's end (by its value in Unix
   seconds or the time in its label), the payment whose label says
   Guthaben, never another, plus the button's `data-*` as jQuery's
-  `data()` names them; then `POST /ajax/<data-path>`. A form without that
+  `data()` names them. Then, as the page does whenever the end changes,
+  `POST /ajax/reservation/check` with the fields (`sites.check`): its
+  JSON brings `units.content` (the ends again, picked anew) and
+  `paymentOptions.content`, the payment section with the payment by
+  Guthaben (`credit_euro`) and how the price is split
+  (`splitpriceoption`, `split`); those fields join the form. Without
+  this step the site refused with "splitFactor invalid 1" (2026-12-02).
+  A check whose payment section has no payment by Guthaben refuses.
+  Finally `POST /ajax/<data-path>`. A form without that
   end or a payment by Guthaben is refused (`ErrForm`), nothing sent. JSON
   `success` books; `nores` is taken, `login` signed out, anything else
   the site's own words. On success the game is marked booked (the push

@@ -2,6 +2,7 @@ package sites
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,8 +19,10 @@ type fakeETennis struct {
 	login string // the login's answer
 	init  string // the form's answer
 	save  string // the booking's answer
+	check string // the check's answer, {} when empty
 	sent  []string
 	saved url.Values
+	asked url.Values // what the check was asked
 }
 
 var bookDay = time.Date(2026, 12, 4, 0, 0, 0, 0, Vienna)
@@ -75,6 +78,12 @@ func (f *fakeETennis) RoundTrip(req *http.Request) (*http.Response, error) {
 		return answer(200, f.login), nil
 	case "/ajax/reservation/init":
 		return answer(200, f.init), nil
+	case "/ajax/reservation/check":
+		f.asked = req.PostForm
+		if f.check == "" {
+			return answer(200, `{}`), nil
+		}
+		return answer(200, f.check), nil
 	case "/ajax/reservation/save":
 		f.saved = req.PostForm
 		return answer(200, f.save), nil
@@ -217,9 +226,29 @@ $(btn).data('splitFactor', 3);
 var other = 1;</script></div>`
 }
 
+// padelTenCheck is shaped like the answer to reservation/check: the ends
+// again and the payment section, with how the price is split.
+func padelTenCheck() string {
+	return checkAnswer(`<input type="radio" name="payment" id="c-credit" value="credit_euro"><label for="c-credit">über Wertguthaben Seb B. (derzeit &euro; 150,00)</label>
+<input type="radio" name="payment" id="c-bar" value="bar" checked><label for="c-bar">bar</label>`)
+}
+
+// checkAnswer is padelTenCheck with payments as the payment choices.
+func checkAnswer(payments string) string {
+	end := time.Date(2026, 12, 4, 19, 30, 0, 0, Vienna).Unix()
+	units := fmt.Sprintf(`<option value="%d">19:00 Uhr</option><option value="%d" selected>19:30 Uhr</option>`, end-1800, end)
+	pay := `<div class="payment">` + payments + `
+<input type="radio" name="splitpriceoption" id="splitpriceoption1" value="1"><input type="radio" name="splitpriceoption" id="splitpriceoption2" value="2" checked>
+<select name="split"><option value="2">2</option><option value="4" selected>4</option></select>
+<input type="text" name="voucher" disabled value="v"></div>`
+	b, _ := json.Marshal(map[string]any{"success": 1, "selectedPaymentOption": "credit_euro", "submit": true,
+		"units": map[string]any{"count": 2, "content": units}, "paymentOptions": map[string]any{"content": pay}})
+	return string(b)
+}
+
 func TestBookETennis(t *testing.T) {
 	f := &fakeETennis{t: t, login: `{"success":1}`, init: `{"success":true,"html":` + quote(padelTenForm()) + `}`,
-		save: `{"success":1,"msg":"Reservierung <b>gespeichert</b>"}`}
+		save: `{"success":1,"msg":"Reservierung <b>gespeichert</b>"}`, check: padelTenCheck()}
 	c := &Client{HTTP: &http.Client{Transport: f}}
 	l := Login{Username: "seb", Password: "x"}
 	p, err := c.PreviewETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 18*60, 90, l)
@@ -237,7 +266,15 @@ func TestBookETennis(t *testing.T) {
 		t.Fatalf("book: %+v %v", b, err)
 	}
 	end := time.Date(2026, 12, 4, 19, 30, 0, 0, Vienna).Unix()
-	want := url.Values{"endtime": {fmt.Sprint(end)}, "promotioncode": {""}, "payment": {"credit"}, "agb": {"1"},
+	if f.asked.Get("payment") != "credit" || f.asked.Get("endtime") != fmt.Sprint(end) || f.asked.Get("path") != "" {
+		t.Errorf("check asked %s", f.asked.Encode())
+	}
+	if clues := strings.Join(p.Clues, "\n"); !strings.Contains(clues, "check keys: paymentOptions,selectedPaymentOption,submit,success,units") ||
+		!strings.Contains(clues, `check field: splitpriceoption radio "2" checked=true`) || !strings.Contains(clues, `check field: payment radio "credit_euro" checked=false`) {
+		t.Errorf("clues %s", clues)
+	}
+	want := url.Values{"endtime": {fmt.Sprint(end)}, "promotioncode": {""}, "payment": {"credit_euro"}, "agb": {"1"},
+		"splitpriceoption": {"2"}, "split": {"4"},
 		"timeIcon": {"t"}, "comment": {"Hallo & danke"}, "path": {"reservation/save"}, "class": {"reservation-form"},
 		"courtId": {"15428"}, "begin": {"1796403600"}}
 	if f.saved.Encode() != want.Encode() {
@@ -259,8 +296,14 @@ func TestBookETennis(t *testing.T) {
 		{"taken", padelTenForm(), `{"nores":1,"msg":"Schon weg"}`, 90, ErrSlotGone, "Schon weg"},
 		{"signed out", padelTenForm(), `{"login":true}`, 90, ErrSignIn, ""},
 		{"not JSON", padelTenForm(), `<html>`, 90, nil, ""},
+		{"check not JSON", padelTenForm(), "check:<html>", 90, nil, ""},
+		{"check without credit", padelTenForm(), "check:" + strings.ReplaceAll(padelTenCheck(), "Wertguthaben", "Karte"), 90, ErrForm, "Padel Ten bietet keine Zahlung mit Guthaben an."},
+		{"check without the end", padelTenForm(), "check:" + strings.NewReplacer("19:30 Uhr", "später", fmt.Sprint(end), "0").Replace(padelTenCheck()), 90, ErrForm, ""},
 	} {
 		f := &fakeETennis{t: t, login: `{"success":1}`, init: `{"success":1,"html":` + quote(tc.form) + `}`, save: tc.save}
+		if c, ok := strings.CutPrefix(tc.save, "check:"); ok {
+			f.save, f.check = `{"success":1}`, c
+		}
 		c := &Client{HTTP: &http.Client{Transport: f}}
 		_, err := c.BookETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 18*60, tc.minutes, l)
 		if err == nil || tc.want != nil && !errors.Is(err, tc.want) {
@@ -270,6 +313,12 @@ func TestBookETennis(t *testing.T) {
 		if tc.words != "" && (!errors.As(err, &site) || site.Message != tc.words) {
 			t.Errorf("%s: words %v", tc.name, err)
 		}
+	}
+	// A payment select in the check's answer pays by Spielguthaben.
+	f = &fakeETennis{t: t, login: `{"success":1}`, init: `{"success":1,"html":` + quote(padelTenForm()) + `}`, save: `{"success":1}`,
+		check: checkAnswer(`<select name="payment"><option value="bar" selected>bar</option><option value="credit_sel">Wertguthaben</option></select>`)}
+	if _, err := (&Client{HTTP: &http.Client{Transport: f}}).BookETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 18*60, 90, l); err != nil || f.saved.Get("payment") != "credit_sel" {
+		t.Errorf("payment select: %v %s", err, f.saved.Encode())
 	}
 	if _, err := c.BookETennis(context.Background(), "arena-one", "Court 1", "2026-12-04", 1080, 60, l); !errors.Is(err, ErrNotBookable) {
 		t.Errorf("arena one: %v", err)
