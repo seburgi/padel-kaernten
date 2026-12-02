@@ -132,7 +132,7 @@ func (h *Handler) PreviewCancel(w http.ResponseWriter, r *http.Request, id gen.G
 		h.siteProblem(w, r, g, "cancel preview failed", err)
 		return
 	}
-	h.Log.InfoContext(r.Context(), "cancel preview", "game", g.ID, "found", p.Found, "clues", p.Clues)
+	h.Log.InfoContext(r.Context(), "cancel preview", "game", g.ID, "found", p.Found, "id", p.ID, "clues", p.Clues)
 	writeJSON(w, http.StatusOK, gen.CancelPreview{Found: p.Found, Cancellable: false})
 }
 

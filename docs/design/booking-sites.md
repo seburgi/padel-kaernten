@@ -178,7 +178,16 @@ anyone else's.
   (`sites.PreviewCancelETennis`: `found` when it is `res`) and logs
   `cancel preview` with the cells' tags without words, the page's script
   lines about cancelling and `reservation/init`, script sources and links
-  about reservations. It cancels nothing (`cancellable` false). Decided:
+  about reservations. The cell carries the reservation's `data-id`; the
+  page's own scripts are static and public (`/js/setup.js`): a click on a
+  reservation calls `initReservation` (`POST /ajax/reservation/init` with
+  `c`, `begin`, `id`, `slots` the cells up to the next reservation, `a`,
+  `edit` 0, `prid` from `.calendar`), which shows it in the modal
+  `reservation-show` with `#reservation-delete`, an `.ajax-modal` button
+  (`initAjaxModal`: `POST /ajax/<data-path>` with its form and `data-*`).
+  The preview opens the reservation that way and logs the modal's buttons
+  (`show button: …`, names hidden), script lines and tags. It cancels
+  nothing (`cancellable` false). Decided:
   a cancel there sets the game back to proposed and tells those in.
 - **Never within 24 hours** of the game (Seb, 2026-12-02): Padel Ten
   cancels for free only until then, so the API answers 409 `too-late`

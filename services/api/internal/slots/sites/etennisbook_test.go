@@ -32,7 +32,7 @@ func cell(at time.Time, free bool) string {
 	if free {
 		return fmt.Sprintf(`<div class="slot av price41152 " data-begin="%d" data-size="1" style="height:30px;"></div>`, at.Unix())
 	}
-	return fmt.Sprintf(`<div class="slot price41152 res ug2 " data-begin="%d" data-size="1"></div>`, at.Unix())
+	return fmt.Sprintf(`<div class="slot price41152 res ug2 " data-id="17020572" data-begin="%d" data-size="1"></div>`, at.Unix())
 }
 
 func (f *fakeETennis) page() string {
