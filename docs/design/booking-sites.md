@@ -171,6 +171,15 @@ anyone else's.
   the site's own words. On success the game is marked booked (the push
   tells those in); if that fails after the site booked, the log says
   `booked at the venue but not marked booked`.
+- **Cancelling at Padel Ten** (Seb, 2026-12-02; being built). On a
+  booked game of his there, Seb alone (`canCancel`) gets "Bei Padel Ten
+  stornieren". First step: `POST /api/v1/games/{id}/booking/cancel/preview`
+  signs in, finds the court's cell at the start in the day's page
+  (`sites.PreviewCancelETennis`: `found` when it is `res`) and logs
+  `cancel preview` with the cells' tags without words, the page's script
+  lines about cancelling and `reservation/init`, script sources and links
+  about reservations. It cancels nothing (`cancellable` false). Decided:
+  a cancel there sets the game back to proposed and tells those in.
 - **Never within 24 hours** of the game (Seb, 2026-12-02): Padel Ten
   cancels for free only until then, so the API answers 409 `too-late`
   and the sheet has no "Jetzt buchen". Test bookings are always several

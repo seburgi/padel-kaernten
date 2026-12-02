@@ -30,7 +30,7 @@ import { TakenNote } from "./Taken";
 import { ChangeSheets, MovedNote, type Step } from "./Change";
 import { PageHead } from "../PageHead";
 import { PaySection } from "./Pay";
-import { BookingSheet } from "./Booking";
+import { BookingSheet, CancelSheet } from "./Booking";
 
 const STATE: Record<string, string> = {
   proposed: "Vorgeschlagen",
@@ -95,6 +95,7 @@ export function Game({ notify }: { notify?: ReactNode }) {
   const [codeSheet, setCodeSheet] = useState<"book" | "edit" | null>(null);
   // Bei Padel Ten buchen, Seb alone (Booking.tsx).
   const [bookSheet, setBookSheet] = useState(false);
+  const [cancelSheet, setCancelSheet] = useState(false);
   const stateKey = useWriteKey();
   const setState = useMutation({
     mutationFn: (change: { state: "booked"; code?: string }) =>
@@ -458,6 +459,11 @@ export function Game({ notify }: { notify?: ReactNode }) {
                 Bei Padel Ten buchen
               </button>
             )}
+            {g.canCancel && (
+              <button type="button" className={quiet} onClick={() => setCancelSheet(true)}>
+                Bei Padel Ten stornieren
+              </button>
+            )}
             {g.state === "proposed" && (
               <button
                 type="button"
@@ -512,6 +518,7 @@ export function Game({ notify }: { notify?: ReactNode }) {
           }}
         />
       )}
+      {cancelSheet && <CancelSheet g={g} onClose={() => setCancelSheet(false)} />}
       <ChangeSheets g={g} step={step} setStep={setStep} times={times.data?.members} done={done} />
     </main>
   );

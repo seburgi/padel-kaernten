@@ -20,6 +20,7 @@ type fakeETennis struct {
 	init  string // the form's answer
 	save  string // the booking's answer
 	check string // the check's answer, {} when empty
+	extra string // more of the booking page
 	sent  []string
 	saved url.Values
 	asked url.Values // what the check was asked
@@ -50,6 +51,7 @@ func (f *fakeETennis) page() string {
 	b.WriteString(`</div><div class="court " data-cid="15429" style="width:50%;">`)
 	b.WriteString(cell(at(18, 0), true) + cell(at(18, 30), false) + cell(at(19, 0), true))
 	b.WriteString(`</div></div>`)
+	b.WriteString(f.extra)
 	return b.String()
 }
 

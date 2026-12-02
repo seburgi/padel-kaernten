@@ -160,3 +160,66 @@ export function BookingSheet({
     </Sheet>
   );
 }
+
+/** Bei Padel Ten stornieren, step one (Seb, 2026-12-02): on a booked game
+ * of his at Padel Ten, the app signs in with his login and looks up the
+ * reservation; it cancels nothing yet. */
+export function CancelSheet({ g, onClose }: { g: Game; onClose: () => void }) {
+  // A query, so it asks once per opening: each ask signs in at Padel Ten.
+  const preview = useQuery({
+    queryKey: ["cancel-preview", g.id],
+    queryFn: () =>
+      call(
+        api.POST("/api/v1/games/{gameId}/booking/cancel/preview", {
+          params: { path: { gameId: g.id } },
+        }),
+      ),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const p = preview.data;
+  return (
+    <Sheet label="Bei Padel Ten stornieren" wide="dialog" onClose={onClose}>
+      <h2 className="mb-1 text-lg font-semibold">Bei Padel Ten stornieren</h2>
+      <p className="mb-3 text-sm text-ink-muted">
+        {g.court}, {dayLabel(g.day)}, {span(g.start, g.minutes)}
+      </p>
+      {preview.isFetching && <p className="mb-3">Frage Padel Ten …</p>}
+      {preview.isError && !preview.isFetching && (
+        <p role="alert" className="mb-3 text-sm text-danger-text">
+          {preview.error instanceof ApiError &&
+          preview.error.kind === "booking-site" &&
+          preview.error.detail
+            ? `Padel Ten sagt: ${preview.error.detail}`
+            : "Das hat nicht geklappt. Versuch es nochmal."}
+        </p>
+      )}
+      {p && !preview.isFetching && (
+        <p className="mb-3 text-sm">
+          {p.found
+            ? "Padel Ten hat den Platz für diese Zeit reserviert."
+            : "Bei Padel Ten finde ich für diese Zeit keine Reservierung."}{" "}
+          <span className="text-ink-muted">
+            Stornieren über die App kommt gleich. Bis dahin storniere bitte auf der Seite von Padel
+            Ten, kostenlos bis 24 Stunden vor dem Spiel.
+          </span>
+        </p>
+      )}
+      <div className="flex flex-col gap-2">
+        {preview.isError && !preview.isFetching && (
+          <button
+            type="button"
+            className={`${quiet} w-full`}
+            onClick={() => void preview.refetch()}
+          >
+            Nochmal fragen
+          </button>
+        )}
+        <button type="button" className={`${quiet} w-full`} onClick={onClose}>
+          Schließen
+        </button>
+      </div>
+    </Sheet>
+  );
+}

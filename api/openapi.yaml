@@ -770,6 +770,29 @@ paths:
                 $ref: "#/components/schemas/Game"
         default:
           $ref: "#/components/responses/Problem"
+  /api/v1/games/{gameId}/booking/cancel/preview:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+    post:
+      operationId: previewCancel
+      summary: Look up the game's reservation at the venue with the owner's login, and cancel nothing
+      description: >-
+        Only the owner, on a booked game they proposed at a venue the app
+        books at (canCancel). Signs in at the venue's site and reads the
+        court at the game's start in the booking page; it never cancels. 403
+        not-allowed for anyone else; 409 booking-off when the venue or the
+        login is not set up or the game is not booked; 502 booking-site when
+        the site refuses or answers unexpectedly, with its own words in
+        detail.
+      responses:
+        "200":
+          description: What the venue shows of the reservation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CancelPreview"
+        default:
+          $ref: "#/components/responses/Problem"
   /api/v1/games/{gameId}/players/me:
     parameters:
       - $ref: "#/components/parameters/GameId"
@@ -1621,6 +1644,13 @@ components:
             True for the owner alone, on a proposed game they proposed at a
             venue the app books at itself with their login (Padel Ten), when
             that login is set up. Absent otherwise.
+        canCancel:
+          type: boolean
+          description: >-
+            True for the owner alone, on a booked game they proposed at a
+            venue the app books at with their login, before its day is over,
+            when that login is set up: the app may look up, and later
+            cancel, the reservation there. Absent otherwise.
     GameMoved:
       type: object
       description: The game's last move, absent when it never moved; where and when it was before.
@@ -1643,6 +1673,17 @@ components:
           type: string
         court:
           type: string
+    CancelPreview:
+      type: object
+      description: What the venue's booking page shows of the game's reservation, read with the owner's login.
+      required: [found, cancellable]
+      properties:
+        found:
+          type: boolean
+          description: Whether the venue has the court reserved from the game's start.
+        cancellable:
+          type: boolean
+          description: Whether the app would cancel it now; false while cancelling from the app is not built.
     BookingPreview:
       type: object
       description: >-

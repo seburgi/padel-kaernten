@@ -309,7 +309,7 @@ func (h *Handler) ListGames(w http.ResponseWriter, r *http.Request, params gen.L
 			}
 			seen[g.GroupID] = grp
 		}
-		out.Items = append(out.Items, gameOut(g, grp, venues, win, email, h.canBook(g, email, win)))
+		out.Items = append(out.Items, gameOut(g, grp, venues, win, email, h.bookingCan(g, email, win)))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -475,14 +475,14 @@ func (h *Handler) answerGame(w http.ResponseWriter, r *http.Request, status int,
 	}
 	venues, _, _ := h.venues(r.Context(), groups.Anywhere) // links and courtTaken; none without a snapshot
 	win := h.Games.Window()
-	writeJSON(w, status, gameOut(g, grp, venues, win, viewer, h.canBook(g, viewer, win)))
+	writeJSON(w, status, gameOut(g, grp, venues, win, viewer, h.bookingCan(g, viewer, win)))
 }
 
 // gameOut is a game as the API hands it out; venues, the latest snapshot,
 // give the booking link and whether the court is still free. The access
-// code goes only to those viewer may see it as (games.Game.Sees); canBook
-// is whether the app books it for viewer (booking.go).
-func gameOut(g games.Game, grp groups.Group, venues []games.Venue, w games.Window, viewer string, canBook bool) gen.Game {
+// code goes only to those viewer may see it as (games.Game.Sees); can is
+// whether the app books or cancels it for viewer (booking.go).
+func gameOut(g games.Game, grp groups.Group, venues []games.Venue, w games.Window, viewer string, can bookingCan) gen.Game {
 	name := names(grp)
 	price, each := euros(g.PriceCents, g.Players)
 	out := gen.Game{Id: g.ID, GroupId: g.GroupID, GroupName: grp.Name, VenueId: g.VenueID, VenueName: g.VenueName,
@@ -523,8 +523,11 @@ func gameOut(g games.Game, grp groups.Group, venues []games.Venue, w games.Windo
 	if g.CancelNote != "" {
 		out.CancelNote = &g.CancelNote
 	}
-	if canBook {
-		out.CanBook = &canBook
+	if can.book {
+		out.CanBook = &can.book
+	}
+	if can.cancel {
+		out.CanCancel = &can.cancel
 	}
 	return out
 }

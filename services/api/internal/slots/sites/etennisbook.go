@@ -197,35 +197,53 @@ type opened struct {
 	begin, end time.Time
 }
 
-func (c *Client) open(ctx context.Context, id, court, day string, start, minutes int, l Login) (opened, error) {
+// signedIn is a session signed in at a venue, with its page for a day.
+type signedIn struct {
+	s    *Client
+	v    config
+	date time.Time
+	page string
+}
+
+// signIn signs in with l at venue id and reads the booking page for day.
+func (c *Client) signIn(ctx context.Context, id, day string, l Login) (signedIn, error) {
 	v, ok := bookable(id)
 	if !ok {
-		return opened{}, ErrNotBookable
+		return signedIn{}, ErrNotBookable
 	}
 	date, err := time.ParseInLocation(time.DateOnly, day, Vienna)
 	if err != nil {
-		return opened{}, err
+		return signedIn{}, err
 	}
 	jar, _ := cookiejar.New(nil)
 	s := &Client{HTTP: &http.Client{Timeout: c.HTTP.Timeout, Transport: c.HTTP.Transport, Jar: jar}, Now: c.Now}
 	page := fmt.Sprintf("%s/reservierung?c=%d&d=%d", v.BaseURL, v.CategoryID, date.Unix())
 	if _, err := s.read(ctx, http.MethodGet, page, nil); err != nil { // the session's cookie
-		return opened{}, err
+		return signedIn{}, err
 	}
 	var in struct {
 		Success flag   `json:"success"`
 		Message string `json:"message"`
 	}
 	if err := s.post(ctx, v.BaseURL+"/ajax/user/login", url.Values{"username": {l.Username}, "password": {l.Password}}, &in); err != nil {
-		return opened{}, err
+		return signedIn{}, err
 	}
 	if !in.Success {
-		return opened{}, &SiteError{ErrSignIn, text(in.Message)}
+		return signedIn{}, &SiteError{ErrSignIn, text(in.Message)}
 	}
 	body, err := s.read(ctx, http.MethodGet, page, nil)
 	if err != nil {
+		return signedIn{}, err
+	}
+	return signedIn{s: s, v: v, date: date, page: body}, nil
+}
+
+func (c *Client) open(ctx context.Context, id, court, day string, start, minutes int, l Login) (opened, error) {
+	in, err := c.signIn(ctx, id, day, l)
+	if err != nil {
 		return opened{}, err
 	}
+	s, v, date, body := in.s, in.v, in.date, in.page
 	begin := time.Date(date.Year(), date.Month(), date.Day(), start/60, start%60, 0, 0, Vienna)
 	cid, slots, err := etennisSlot(body, date, court, begin, minutes)
 	if err != nil {
@@ -316,6 +334,16 @@ var (
 // free from begin for minutes: the court's id and how many slots follow the
 // start up to the next booking, as the page's script counts them.
 func etennisSlot(page string, day time.Time, court string, begin time.Time, minutes int) (int, int, error) {
+	cid, col, unit, err := etennisColumn(page, day, court)
+	if err != nil {
+		return 0, 0, err
+	}
+	return freeFrom(col, cid, begin, minutes, unit)
+}
+
+// etennisColumn is court's column on day in the booking page: its id, its
+// cells and the minutes a cell stands for.
+func etennisColumn(page string, day time.Time, court string) (int, string, int, error) {
 	unit := 30
 	scope := page
 	if m := etLabels.FindStringSubmatch(page); m != nil {
@@ -350,11 +378,11 @@ func etennisSlot(page string, day time.Time, court string, begin time.Time, minu
 			if name != court || ci >= len(ids) {
 				continue
 			}
-			return freeFrom(col, atoi(ids[ci][1]), begin, minutes, unit)
+			return atoi(ids[ci][1]), col, unit, nil
 		}
-		return 0, 0, ErrSlotGone
+		return 0, "", 0, ErrSlotGone
 	}
-	return 0, 0, ErrSlotGone
+	return 0, "", 0, ErrSlotGone
 }
 
 // freeFrom reads one court's column: the free cell at begin, then the cells
@@ -823,7 +851,9 @@ var (
 	fmAnyTag = regexp.MustCompile(`(?s)<([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>`)
 	fmAttrs  = regexp.MustCompile(`([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?`)
 	fmWord   = regexp.MustCompile(`^[\w\s\-\[\]#.:/]{0,80}$`)
-	fmSkip   = regexp.MustCompile(`(?i)^(svg|path|i|br|span|b|strong|p|h\d|img|use|g|circle)$`)
+	// fmPersonal names attributes that may hold a person's name or login.
+	fmPersonal = regexp.MustCompile(`(?i)name|user|title|player|club|tooltip|mail|img|image`)
+	fmSkip     = regexp.MustCompile(`(?i)^(svg|path|i|br|span|b|strong|p|h\d|img|use|g|circle)$`)
 )
 
 // skeleton is the booking form's tags without their words, for the log:
@@ -842,7 +872,7 @@ func skeleton(page string) []string {
 			case name == "checked" || name == "selected" || name == "disabled" || name == "required" || name == "multiple":
 				line = append(line, name)
 			case name == "value" || strings.HasPrefix(name, "data-"):
-				if !fmPlain.MatchString(value) && !fmToken.MatchString(value) {
+				if shown := fmPlain.MatchString(value) || fmToken.MatchString(value) && !fmPersonal.MatchString(name); !shown {
 					value = fmt.Sprintf("(%d)", len(value))
 				}
 				line = append(line, fmt.Sprintf("%s=%q", name, value))

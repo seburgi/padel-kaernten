@@ -15,9 +15,18 @@ import (
 
 // fakeBooker stands in for Padel Ten's booking site.
 type fakeBooker struct {
-	err, bookErr error
-	calls        []string
-	booked       []string
+	err, bookErr, cancelErr error
+	calls                   []string
+	booked                  []string
+	looked                  []string
+}
+
+func (f *fakeBooker) PreviewCancelETennis(_ context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.CancelPreview, error) {
+	if f.cancelErr != nil {
+		return sites.CancelPreview{}, f.cancelErr
+	}
+	f.looked = append(f.looked, fmt.Sprintf("%s %s %s %d %d %s", id, court, day, start, minutes, l.Username))
+	return sites.CancelPreview{Found: true, Clues: []string{"cell tag: div"}}, nil
 }
 
 func (f *fakeBooker) BookETennis(_ context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Booked, error) {
@@ -198,5 +207,32 @@ func TestBookGame(t *testing.T) {
 	}
 	if w := a.send(seb, "POST", path+"/booking", ""); w.Code != 409 || problemType(w) != "booking-off" || len(site.booked) != 1 {
 		t.Errorf("again: %d %s", w.Code, w.Body)
+	}
+
+	// Booked: the app may look up the reservation, Seb alone, and cancels
+	// nothing yet.
+	if w := a.do(a.as(seb, "GET", path, "")); !strings.Contains(w.Body.String(), `"canCancel":true`) {
+		t.Errorf("no canCancel for seb: %s", w.Body)
+	}
+	if w := a.do(a.as(anna, "GET", path, "")); strings.Contains(w.Body.String(), "canCancel") {
+		t.Errorf("anna sees canCancel: %s", w.Body)
+	}
+	if w := a.do(a.as(anna, "POST", path+"/booking/cancel/preview", "")); w.Code != 403 {
+		t.Errorf("anna looks up: %d %s", w.Code, w.Body)
+	}
+	w = a.do(a.as(seb, "POST", path+"/booking/cancel/preview", ""))
+	if w.Code != 200 || w.Body.String() != `{"cancellable":false,"found":true}`+"\n" {
+		t.Errorf("cancel preview: %d %q", w.Code, w.Body)
+	}
+	if want := "padel-ten-villach Court 1 " + day + " 1110 90 seb"; len(site.looked) != 1 || site.looked[0] != want {
+		t.Errorf("looked up %q", site.looked)
+	}
+	site.cancelErr = &sites.SiteError{Err: sites.ErrSignIn, Message: "Passwort falsch"}
+	if w := a.do(a.as(seb, "POST", path+"/booking/cancel/preview", "")); w.Code != 502 || !strings.Contains(w.Body.String(), "Passwort falsch") {
+		t.Errorf("sign-in: %d %s", w.Code, w.Body)
+	}
+	_ = a.send(seb, "PATCH", path, `{"state":"cancelled","note":"Test"}`)
+	if w := a.do(a.as(seb, "POST", path+"/booking/cancel/preview", "")); w.Code != 409 || problemType(w) != "booking-off" {
+		t.Errorf("cancelled: %d %s", w.Code, w.Body)
 	}
 }

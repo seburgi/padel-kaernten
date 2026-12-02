@@ -21,6 +21,7 @@ import (
 type Booker interface {
 	PreviewETennis(ctx context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Preview, error)
 	BookETennis(ctx context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Booked, error)
+	PreviewCancelETennis(ctx context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.CancelPreview, error)
 }
 
 // Ahead is how long before a game the app still books it: Padel Ten
@@ -60,6 +61,21 @@ func (h *Handler) canBook(g games.Game, viewer string, w games.Window) bool {
 		g.State == "proposed" && g.Day >= w.Today && sites.Bookable(g.VenueID)
 }
 
+// canCancel is whether viewer may have the app cancel g at the venue: the
+// owner alone, on a booked game of theirs that is not over, at a venue the
+// app books at, with the login set up.
+func (h *Handler) canCancel(g games.Game, viewer string, w games.Window) bool {
+	return h.Booking != nil && h.Owner != "" && viewer == h.Owner && g.ProposedBy == viewer &&
+		g.State == games.Booked && g.Day >= w.Today && sites.Bookable(g.VenueID)
+}
+
+// bookingCan is what the app may do at the venue for a viewer of a game.
+type bookingCan struct{ book, cancel bool }
+
+func (h *Handler) bookingCan(g games.Game, viewer string, w games.Window) bookingCan {
+	return bookingCan{book: h.canBook(g, viewer, w), cancel: h.canCancel(g, viewer, w)}
+}
+
 // bookable is the game when email may have the app book it, or a problem
 // already written.
 func (h *Handler) bookable(w http.ResponseWriter, r *http.Request, email string, id int64) (games.Game, bool) {
@@ -78,6 +94,46 @@ func (h *Handler) bookable(w http.ResponseWriter, r *http.Request, email string,
 		return games.Game{}, false
 	}
 	return g, true
+}
+
+// cancellable is the game when email may have the app cancel it at the
+// venue, or a problem already written.
+func (h *Handler) cancellable(w http.ResponseWriter, r *http.Request, email string, id int64) (games.Game, bool) {
+	g, err := h.Games.Get(r.Context(), email, id)
+	if err != nil {
+		h.gameError(w, r, err)
+		return games.Game{}, false
+	}
+	if email != h.Owner || g.ProposedBy != email {
+		h.gameError(w, r, games.ErrForbidden)
+		return games.Game{}, false
+	}
+	if !h.canCancel(g, email, h.Games.Window()) {
+		problem.Write(w, problem.New(http.StatusConflict, "booking-off", "The app does not cancel this game",
+			"Only booked games at Padel Ten, with the login set up."))
+		return games.Game{}, false
+	}
+	return g, true
+}
+
+// PreviewCancel looks up the game's reservation in the venue's booking
+// page. Nothing is sent that cancels.
+func (h *Handler) PreviewCancel(w http.ResponseWriter, r *http.Request, id gen.GameId) {
+	email, ok := h.person(w, r)
+	if !ok {
+		return
+	}
+	g, ok := h.cancellable(w, r, email, id)
+	if !ok {
+		return
+	}
+	p, err := h.Booking.Site.PreviewCancelETennis(r.Context(), g.VenueID, g.Court, g.Day, g.Start, g.Minutes, h.Booking.Login)
+	if err != nil {
+		h.siteProblem(w, r, g, "cancel preview failed", err)
+		return
+	}
+	h.Log.InfoContext(r.Context(), "cancel preview", "game", g.ID, "found", p.Found, "clues", p.Clues)
+	writeJSON(w, http.StatusOK, gen.CancelPreview{Found: p.Found, Cancellable: false})
 }
 
 // siteProblem answers a booking site's failure.

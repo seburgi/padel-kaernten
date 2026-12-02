@@ -655,6 +655,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/games/{gameId}/booking/cancel/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Look up the game's reservation at the venue with the owner's login, and cancel nothing
+     * @description Only the owner, on a booked game they proposed at a venue the app books at (canCancel). Signs in at the venue's site and reads the court at the game's start in the booking page; it never cancels. 403 not-allowed for anyone else; 409 booking-off when the venue or the login is not set up or the game is not booked; 502 booking-site when the site refuses or answers unexpectedly, with its own words in detail.
+     */
+    post: operations["previewCancel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/games/{gameId}/players/me": {
     parameters: {
       query?: never;
@@ -1119,6 +1141,8 @@ export interface components {
       payDue?: boolean;
       /** @description True for the owner alone, on a proposed game they proposed at a venue the app books at itself with their login (Padel Ten), when that login is set up. Absent otherwise. */
       canBook?: boolean;
+      /** @description True for the owner alone, on a booked game they proposed at a venue the app books at with their login, before its day is over, when that login is set up: the app may look up, and later cancel, the reservation there. Absent otherwise. */
+      canCancel?: boolean;
     };
     /** @description The game's last move, absent when it never moved; where and when it was before. */
     GameMoved: {
@@ -1132,6 +1156,13 @@ export interface components {
       minutes: number;
       venueName: string;
       court: string;
+    };
+    /** @description What the venue's booking page shows of the game's reservation, read with the owner's login. */
+    CancelPreview: {
+      /** @description Whether the venue has the court reserved from the game's start. */
+      found: boolean;
+      /** @description Whether the app would cancel it now; false while cancelling from the app is not built. */
+      cancellable: boolean;
     };
     /** @description What the venue's booking form would book, read with the owner's login. Nothing is booked. Prices, credit, notes and options are the site's own words. */
     BookingPreview: {
@@ -2143,6 +2174,29 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Game"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  previewCancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What the venue shows of the reservation. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CancelPreview"];
         };
       };
       default: components["responses"]["Problem"];

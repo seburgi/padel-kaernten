@@ -198,3 +198,59 @@ describe("Bei Padel Ten buchen", () => {
     expect(screen.queryByRole("button", { name: "Bei Padel Ten buchen" })).toBeNull();
   });
 });
+
+describe("Bei Padel Ten stornieren", () => {
+  function openBooked(cancel: (sent: Sent) => Response, calls: Sent[] = []) {
+    serve(
+      {
+        "GET /api/v1/me": () => answer(200, seb),
+        "GET /api/v1/games/7": () => answer(200, proposed({ state: "booked", canCancel: true })),
+        "GET /api/v1/groups/1": () => answer(200, group),
+        "GET /api/v1/groups/1/availability": () => answer(200, { members: [] }),
+        "POST /api/v1/games/7/booking/cancel/preview": cancel,
+      },
+      calls,
+    );
+    return renderWithQuery(
+      <Routes>
+        <Route path="/games/:id" element={<Game />} />
+      </Routes>,
+      { at: "/games/7" },
+    );
+  }
+
+  it("looks up Seb's reservation and cancels nothing yet", async () => {
+    const calls: Sent[] = [];
+    openBooked(() => answer(200, { found: true, cancellable: false }), calls);
+    await userEvent.click(await screen.findByRole("button", { name: "Bei Padel Ten stornieren" }));
+    expect(await screen.findByText(/hat den Platz für diese Zeit reserviert/)).toBeInTheDocument();
+    expect(screen.getByText(/Stornieren über die App kommt gleich/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.pathname.includes("cancel"))).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    expect(screen.queryByText(/reserviert/)).toBeNull();
+  });
+
+  it("says when there is no reservation, or Padel Ten fails", async () => {
+    let n = 0;
+    openBooked(() => {
+      n++;
+      if (n === 1) return problemOf(502, "booking-site", "Passwort falsch");
+      if (n === 2) return problemOf(500, "internal");
+      return answer(200, { found: false, cancellable: false });
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Bei Padel Ten stornieren" }));
+    expect(await screen.findByText("Padel Ten sagt: Passwort falsch")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Nochmal fragen" }));
+    expect(
+      await screen.findByText("Das hat nicht geklappt. Versuch es nochmal."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Nochmal fragen" }));
+    expect(await screen.findByText(/keine Reservierung/)).toBeInTheDocument();
+  });
+
+  it("is not there without canCancel", async () => {
+    open(proposed({ state: "booked" }), () => answer(500));
+    expect(await screen.findByRole("button", { name: /Spiel absagen/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bei Padel Ten stornieren" })).toBeNull();
+  });
+});
