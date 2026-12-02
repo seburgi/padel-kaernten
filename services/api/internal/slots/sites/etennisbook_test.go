@@ -212,7 +212,9 @@ func padelTenForm() string {
 <textarea name="comment">Hallo &amp; danke</textarea>
 <a class="btn" data-path="reservation/save" data-class="reservation-form" data-court-id="15428" data-begin="1796403600">Reservieren</a>
 <a data-path="help/open">?</a>
-</form></div>`
+</form><script>var btn = ".btn";
+$(btn).data('splitFactor', 3);
+var other = 1;</script></div>`
 }
 
 func TestBookETennis(t *testing.T) {
@@ -221,7 +223,10 @@ func TestBookETennis(t *testing.T) {
 	c := &Client{HTTP: &http.Client{Transport: f}}
 	l := Login{Username: "seb", Password: "x"}
 	p, err := c.PreviewETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 18*60, 90, l)
-	if err != nil || p.Ends != "19:30 Uhr" || !strings.Contains(p.Pays, "Wertguthaben") {
+	if err != nil || p.Ends != "19:30 Uhr" || !strings.Contains(p.Pays, "Wertguthaben") ||
+		!strings.Contains(strings.Join(p.Clues, "\n"), `button: class="btn" data-path="reservation/save"`) ||
+		!strings.Contains(strings.Join(p.Clues, "\n"), "script: $(btn).data('splitFactor', 3);") ||
+		!strings.Contains(strings.Join(p.Clues, "\n"), `end: value=`) {
 		t.Fatalf("preview: %+v %v", p, err)
 	}
 	if f.saved != nil {

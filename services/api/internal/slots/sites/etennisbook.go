@@ -97,6 +97,10 @@ type Preview struct {
 	Action string
 	// Notes are the form's other short lines (rules, hints), at most ten.
 	Notes []string
+	// Clues are what the form's own scripts and button say about how it is
+	// sent: script lines that name split, end or payment, the button's
+	// data and the end options' attributes. Never names; for the log.
+	Clues []string
 	// Ends is the end the booking would pick, as the form names it, and
 	// Pays the payment by Spielguthaben; empty when the form has none,
 	// and the app would not book.
@@ -121,6 +125,7 @@ func (c *Client) PreviewETennis(ctx context.Context, id, court, day string, star
 	}
 	p := readForm(o.html)
 	p.CourtID, p.Slots = o.cid, o.slots
+	p.Clues = clues(o.html)
 	if f, err := fill(o.html, o.end); err == nil {
 		p.Ends, p.Pays = f.ends, f.pays
 	}
@@ -640,4 +645,45 @@ func camel(s string) string {
 		}
 	}
 	return strings.Join(parts, "")
+}
+
+var (
+	fmScriptBody = regexp.MustCompile(`(?is)<script\b[^>]*>(.*?)</script>`)
+	fmClue       = regexp.MustCompile(`(?i)split|endtime|payment|data\(|reservation/`)
+	fmEndSelect  = regexp.MustCompile(`(?is)<select\b[^>]*name="endtime"[^>]*>(.*?)</select>`)
+)
+
+// clues are the lines of the form's scripts that say how it is sent, the
+// button's attributes and the end options' attributes, each at most 300
+// characters and 60 in all.
+func clues(page string) []string {
+	var out []string
+	add := func(s string) {
+		s = strings.TrimSpace(fmSpace.ReplaceAllString(s, " "))
+		if r := []rune(s); len(r) > 300 {
+			s = string(r[:300])
+		}
+		if s != "" && len(out) < 60 {
+			out = append(out, s)
+		}
+	}
+	for _, m := range fmScriptBody.FindAllStringSubmatch(page, -1) {
+		for _, line := range strings.Split(m[1], "\n") {
+			if fmClue.MatchString(line) {
+				add("script: " + line)
+			}
+		}
+	}
+	for _, b := range fmButton.FindAllStringSubmatch(page, -1) {
+		add("button: " + b[1])
+	}
+	if m := fmEndSelect.FindStringSubmatch(page); m != nil {
+		for _, o := range fmOptAttr.FindAllStringSubmatch(m[1], -1) {
+			add("end: " + o[1] + " | " + text(o[2]))
+		}
+	}
+	for _, m := range regexp.MustCompile(`(?is)<[a-z]+\b[^>]*split[^>]*>`).FindAllString(page, -1) {
+		add("split: " + m)
+	}
+	return out
 }

@@ -114,7 +114,7 @@ func (h *Handler) PreviewBooking(w http.ResponseWriter, r *http.Request, id gen.
 		shape = append(shape, f.Name, map[string]any{"kind": f.Kind, "required": f.Required, "options": len(f.Options)})
 	}
 	h.Log.InfoContext(r.Context(), "booking preview", "game", g.ID, "court", p.CourtID, "slots", p.Slots,
-		"action", p.Action, "ends", p.Ends, "pays", p.Pays != "", "fields", shape)
+		"action", p.Action, "ends", p.Ends, "pays", p.Pays != "", "fields", shape, "clues", p.Clues)
 	bookable := p.Ends != "" && p.Pays != "" && h.inTime(g)
 	out := gen.BookingPreview{Prices: nonNil(p.Prices), Payments: nonNil(p.Payments), Durations: nonNil(p.Durations),
 		Notes: nonNil(p.Notes), Fields: make([]gen.BookingField, len(p.Fields)), Bookable: &bookable}
