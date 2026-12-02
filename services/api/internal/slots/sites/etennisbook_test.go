@@ -94,7 +94,7 @@ const bookForm = `<div id="resModal" class="modal"><h2>Reservierung</h2>
 </form></div>`
 
 func TestPreviewETennis(t *testing.T) {
-	f := &fakeETennis{t: t, login: `{"success":true}`, init: `{"success":true,"html":` + quote(bookForm) + `}`}
+	f := &fakeETennis{t: t, login: `{"success":1,"message":""}`, init: `{"success":"1","html":` + quote(bookForm) + `}`}
 	c := &Client{HTTP: &http.Client{Transport: f, Timeout: time.Second}}
 	l := Login{Username: "seb@example.at", Password: "geheim"}
 	p, err := c.PreviewETennis(context.Background(), "padel-ten-villach", "Court 1", "2026-12-04", 18*60, 90, l)
@@ -144,7 +144,7 @@ func TestPreviewETennisRefusals(t *testing.T) {
 		words                           string
 	}{
 		{"not bookable", "arena-one", "Court 1", "", "", 1080, 90, ErrNotBookable, ""},
-		{"wrong login", "padel-ten-villach", "Court 1", `{"success":false,"message":"Passwort <b>falsch</b>"}`, "", 1080, 90, ErrSignIn, "Passwort falsch"},
+		{"wrong login", "padel-ten-villach", "Court 1", `{"success":0,"message":"Passwort <b>falsch</b>"}`, "", 1080, 90, ErrSignIn, "Passwort falsch"},
 		{"login not JSON", "padel-ten-villach", "Court 1", `<html>`, "", 1080, 90, nil, ""},
 		{"too long", "padel-ten-villach", "Court 1", `{"success":true}`, "", 1080, 150, ErrSlotGone, ""},
 		{"booked at the start", "padel-ten-villach", "Court 2", `{"success":true}`, "", 1110, 60, ErrSlotGone, ""},

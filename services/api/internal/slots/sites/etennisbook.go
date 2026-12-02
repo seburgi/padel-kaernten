@@ -125,7 +125,7 @@ func (c *Client) PreviewETennis(ctx context.Context, id, court, day string, star
 		return Preview{}, err
 	}
 	var in struct {
-		Success bool   `json:"success"`
+		Success flag   `json:"success"`
 		Message string `json:"message"`
 	}
 	if err := s.post(ctx, v.BaseURL+"/ajax/user/login", url.Values{"username": {l.Username}, "password": {l.Password}}, &in); err != nil {
@@ -144,10 +144,10 @@ func (c *Client) PreviewETennis(ctx context.Context, id, court, day string, star
 		return Preview{}, err
 	}
 	var form struct {
-		Success bool   `json:"success"`
+		Success flag   `json:"success"`
 		HTML    string `json:"html"`
-		Login   bool   `json:"login"`
-		Nores   bool   `json:"nores"`
+		Login   flag   `json:"login"`
+		Nores   flag   `json:"nores"`
 		Msg     string `json:"msg"`
 		Error   string `json:"error"`
 	}
@@ -158,11 +158,11 @@ func (c *Client) PreviewETennis(ctx context.Context, id, court, day string, star
 		return Preview{}, err
 	}
 	switch {
-	case form.Login:
+	case bool(form.Login):
 		return Preview{}, &SiteError{ErrSignIn, "Die Seite verlangt eine neue Anmeldung."}
-	case form.Nores:
+	case bool(form.Nores):
 		return Preview{}, &SiteError{ErrSlotGone, text(form.Msg)}
-	case !form.Success:
+	case !bool(form.Success):
 		return Preview{}, &SiteError{ErrRefused, text(form.Error + " " + form.Msg)}
 	}
 	p := readForm(form.HTML)
@@ -191,6 +191,20 @@ func (c *Client) read(ctx context.Context, method, target string, form url.Value
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	return string(raw), err
+}
+
+// flag is a yes or no as eTennis writes it: true, 1 or "1" (its login
+// answers 1, not true).
+type flag bool
+
+func (f *flag) UnmarshalJSON(b []byte) error {
+	switch strings.Trim(strings.TrimSpace(string(b)), `"`) {
+	case "true", "1":
+		*f = true
+	default:
+		*f = false
+	}
+	return nil
 }
 
 func (c *Client) post(ctx context.Context, target string, form url.Values, into any) error {

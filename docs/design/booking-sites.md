@@ -122,7 +122,7 @@ anyone else's.
   a cookie jar per run and the honest User-Agent: `GET
   /reservierung?c=…&d=<midnight>` for the session's cookie; `POST
   /ajax/user/login` (form: `username`, `password`; JSON `success`,
-  `message`); the page again, signed in, to find the court's `data-cid` by
+  which is 1 or 0 rather than true or false, and `message`); the page again, signed in, to find the court's `data-cid` by
   its name and check the cell at the start is `av` and free for the whole
   game; `POST /ajax/reservation/init` (form: `c` the court's id, `begin`
   the start in Unix seconds, `slots` the cells after it up to the next
