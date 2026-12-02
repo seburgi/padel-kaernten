@@ -718,6 +718,30 @@ paths:
                 $ref: "#/components/schemas/MoveList"
         default:
           $ref: "#/components/responses/Problem"
+  /api/v1/games/{gameId}/booking/preview:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+    post:
+      operationId: previewBooking
+      summary: Open the venue's booking form for the game with the owner's login, and book nothing
+      description: >-
+        Only the owner, on a proposed game they proposed at a venue the app
+        books at (canBook). Signs in at the venue's site, checks the court is
+        free for the whole game and reads the booking form; it never sends
+        it, so it changes nothing here or there. 403 not-allowed for anyone
+        else; 409 booking-off when the venue or the login is not set up or
+        the game is not proposed; 409 court-gone when the site has the court
+        taken; 502 booking-site when the site refuses or answers
+        unexpectedly, with its own words in detail.
+      responses:
+        "200":
+          description: What the form would book.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingPreview"
+        default:
+          $ref: "#/components/responses/Problem"
   /api/v1/games/{gameId}/players/me:
     parameters:
       - $ref: "#/components/parameters/GameId"
@@ -1563,6 +1587,12 @@ components:
             whoever proposed it, to say they paid their share (paid on each
             player). Absent or false before that, and for games from before
             paying was asked.
+        canBook:
+          type: boolean
+          description: >-
+            True for the owner alone, on a proposed game they proposed at a
+            venue the app books at itself with their login (Padel Ten), when
+            that login is set up. Absent otherwise.
     GameMoved:
       type: object
       description: The game's last move, absent when it never moved; where and when it was before.
@@ -1585,6 +1615,46 @@ components:
           type: string
         court:
           type: string
+    BookingPreview:
+      type: object
+      description: >-
+        What the venue's booking form would book, read with the owner's
+        login. Nothing is booked. Prices, credit, notes and options are the
+        site's own words.
+      required: [prices, payments, durations, fields, notes]
+      properties:
+        prices:
+          type: array
+          items: { type: string }
+        credit:
+          type: string
+          description: The form's line about the Spielguthaben, when it has one.
+        payments:
+          type: array
+          items: { type: string }
+        durations:
+          type: array
+          items: { type: string }
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/BookingField"
+        action:
+          type: string
+          description: Where the form would be sent.
+        notes:
+          type: array
+          items: { type: string }
+    BookingField:
+      type: object
+      required: [name, kind, required]
+      properties:
+        name: { type: string }
+        kind: { type: string }
+        required: { type: boolean }
+        options:
+          type: array
+          items: { type: string }
     MoveList:
       type: object
       required: [takenAt, moves]

@@ -97,6 +97,48 @@ share links like `padelmates.co/share/app/club_info/<club_id>`).
 - Mostly 9 days ahead (`future_booking_days`), then
   `too_early_for_advance_booking: true`.
 
+## Booking at Padel Ten, Seb alone
+
+Seb asked for the app to book at Padel Ten with his own login and pay from
+his Spielguthaben there (Seb, 2026-12-02). eTennis has no API for it, but
+Padel Ten allows it. Only Seb's account, kept in Secret Manager, never
+anyone else's.
+
+- **The login** is the secret `padel-etennis-login` (Seb adds it by hand,
+  JSON `{"username": "…", "password": "…"}`; `infra/platform/app-padel.tf`
+  in burgstaller-platform), handed to the API as `ETENNIS_LOGIN`. The
+  platform's stand-in "not set yet", an empty value or anything
+  unreadable turns booking off (`sites.ParseLogin`, log `booking`
+  on:false). A new version counts from the next deploy. Only the API's
+  account reads it (and Terraform's plan, as for every secret of the app).
+  An account that signs in to eTennis with Google or Apple has no password
+  and cannot be used.
+- **Who**: the owner alone (`OWNER_EMAIL`), on a proposed game they
+  proposed at a venue with `"booking": true` in venues.json (only eTennis
+  ones; today Padel Ten), whose day is not over. The game then carries
+  `canBook`, and the app shows "Bei Padel Ten buchen" beside "Gebucht".
+  Everyone else gets no button and 403 from the API.
+- **How** (`sites/etennisbook.go`), as the page's own scripts do it, with
+  a cookie jar per run and the honest User-Agent: `GET
+  /reservierung?c=…&d=<midnight>` for the session's cookie; `POST
+  /ajax/user/login` (form: `username`, `password`; JSON `success`,
+  `message`); the page again, signed in, to find the court's `data-cid` by
+  its name and check the cell at the start is `av` and free for the whole
+  game; `POST /ajax/reservation/init` (form: `c` the court's id, `begin`
+  the start in Unix seconds, `slots` the cells after it up to the next
+  booking, as the page counts them, `a`, `id`, `prid` empty, `edit` 0).
+  Its JSON is `success` with `html`, the booking form, or `login`,
+  `nores` with `msg` (taken), `error`.
+- **Step one: a preview, nothing is booked.** `POST
+  /api/v1/games/{id}/booking/preview` reads the form: prices, the line
+  about the Spielguthaben, the choices of payment and duration, the fields
+  and where it would be sent (`data-path`). The log `booking preview`
+  keeps the form's shape (field names, kinds, required, how many options)
+  but never the options themselves, which may list players by name. The
+  form is never sent: what to put in it (duration, payment by
+  Spielguthaben, players) is decided once a real preview showed it, and
+  that step is the next change.
+
 ## Deliberately not
 
 - **No names, ever.** Wansport's bookings carry the bookers' names
@@ -104,7 +146,11 @@ share links like `padelmates.co/share/app/club_info/<club_id>`).
   neither is read beyond the times.
 - **No pretending to be a browser.** The old script impersonated Chrome to
   get past Cloudflare; the API does not. If Eversports refuses it, that
-  venue shows as not reachable.
+  venue shows as not reachable. Booking at Padel Ten makes the page's own
+  calls, but as the app, with its own User-Agent.
+- **No one else's login.** Booking uses Seb's account alone; storing
+  other people's passwords would make the app answer for them (Seb,
+  2026-12-02: first only his).
 - **No guessing.** A booking without a start or end, or a court without a
   name, is skipped rather than shown.
 

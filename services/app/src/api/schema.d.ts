@@ -611,6 +611,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/games/{gameId}/booking/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Open the venue's booking form for the game with the owner's login, and book nothing
+     * @description Only the owner, on a proposed game they proposed at a venue the app books at (canBook). Signs in at the venue's site, checks the court is free for the whole game and reads the booking form; it never sends it, so it changes nothing here or there. 403 not-allowed for anyone else; 409 booking-off when the venue or the login is not set up or the game is not proposed; 409 court-gone when the site has the court taken; 502 booking-site when the site refuses or answers unexpectedly, with its own words in detail.
+     */
+    post: operations["previewBooking"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/games/{gameId}/players/me": {
     parameters: {
       query?: never;
@@ -1073,6 +1095,8 @@ export interface components {
       cancelNote?: string;
       /** @description True when the game is booked and over and asks those in, but whoever proposed it, to say they paid their share (paid on each player). Absent or false before that, and for games from before paying was asked. */
       payDue?: boolean;
+      /** @description True for the owner alone, on a proposed game they proposed at a venue the app books at itself with their login (Padel Ten), when that login is set up. Absent otherwise. */
+      canBook?: boolean;
     };
     /** @description The game's last move, absent when it never moved; where and when it was before. */
     GameMoved: {
@@ -1086,6 +1110,24 @@ export interface components {
       minutes: number;
       venueName: string;
       court: string;
+    };
+    /** @description What the venue's booking form would book, read with the owner's login. Nothing is booked. Prices, credit, notes and options are the site's own words. */
+    BookingPreview: {
+      prices: string[];
+      /** @description The form's line about the Spielguthaben, when it has one. */
+      credit?: string;
+      payments: string[];
+      durations: string[];
+      fields: components["schemas"]["BookingField"][];
+      /** @description Where the form would be sent. */
+      action?: string;
+      notes: string[];
+    };
+    BookingField: {
+      name: string;
+      kind: string;
+      required: boolean;
+      options?: string[];
     };
     MoveList: {
       /** Format: date-time */
@@ -2024,6 +2066,29 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MoveList"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  previewBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What the form would book. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BookingPreview"];
         };
       };
       default: components["responses"]["Problem"];

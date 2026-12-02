@@ -60,6 +60,9 @@ type Handler struct {
 	Push         *notify.Service
 	Queue        notify.Queue
 	NotifyCaller string
+	// Booking is the app booking at Padel Ten with the owner's login
+	// (booking.go); nil while the login is not set up.
+	Booking *Booking
 }
 
 var _ gen.ServerInterface = (*Handler)(nil)

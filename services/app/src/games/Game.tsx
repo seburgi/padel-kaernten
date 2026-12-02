@@ -30,6 +30,7 @@ import { TakenNote } from "./Taken";
 import { ChangeSheets, MovedNote, type Step } from "./Change";
 import { PageHead } from "../PageHead";
 import { PaySection } from "./Pay";
+import { BookingSheet } from "./Booking";
 
 const STATE: Record<string, string> = {
   proposed: "Vorgeschlagen",
@@ -92,6 +93,8 @@ export function Game({ notify }: { notify?: ReactNode }) {
   });
   // The sheet for the access code: when saying Gebucht, or to change it.
   const [codeSheet, setCodeSheet] = useState<"book" | "edit" | null>(null);
+  // Bei Padel Ten buchen, Seb alone (Booking.tsx).
+  const [bookSheet, setBookSheet] = useState(false);
   const stateKey = useWriteKey();
   const setState = useMutation({
     mutationFn: (change: { state: "booked"; code?: string }) =>
@@ -450,6 +453,11 @@ export function Game({ notify }: { notify?: ReactNode }) {
                 Zur Buchung
               </a>
             )}
+            {g.canBook && (
+              <button type="button" className={quiet} onClick={() => setBookSheet(true)}>
+                Bei Padel Ten buchen
+              </button>
+            )}
             {g.state === "proposed" && (
               <button
                 type="button"
@@ -494,6 +502,7 @@ export function Game({ notify }: { notify?: ReactNode }) {
           onClose={() => setCodeSheet(null)}
         />
       )}
+      {bookSheet && <BookingSheet g={g} onClose={() => setBookSheet(false)} />}
       <ChangeSheets g={g} step={step} setStep={setStep} times={times.data?.members} done={done} />
     </main>
   );

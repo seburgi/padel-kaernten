@@ -19,7 +19,9 @@
   account's ID token, and checks the version names the commit just
   deployed.
 - **The owner is `OWNER_EMAIL`** (Seb). Only the owner sees and uses the
-  invitation page (`invitations.md`).
+  invitation page (`invitations.md`), and only the owner has the app book
+  at Padel Ten with their login, `ETENNIS_LOGIN` from the secret
+  `padel-etennis-login` (`booking-sites.md`).
 - **A nightly `POST /reap`** (03:30 Vienna, Cloud Scheduler) deletes what
   grows forever, table by table, in chunks under an advisory lock
   (`internal/platform/retention`; standards/data/retention.md): the

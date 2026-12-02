@@ -31,6 +31,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly kind: string,
+    /** The problem's detail, when it has one. */
+    readonly detail = "",
   ) {
     super(`${status} ${kind}`);
   }
@@ -125,8 +127,13 @@ export async function call<T>(
   }
   const { data, error, response } = result;
   if (error !== undefined || !response.ok) {
-    const type = (error as Partial<Problem> | undefined)?.type ?? "";
-    throw new ApiError(response.status, type.slice(type.lastIndexOf("/") + 1) || "unknown");
+    const problem = error as Partial<Problem> | undefined;
+    const type = problem?.type ?? "";
+    throw new ApiError(
+      response.status,
+      type.slice(type.lastIndexOf("/") + 1) || "unknown",
+      problem?.detail ?? "",
+    );
   }
   return data as T;
 }

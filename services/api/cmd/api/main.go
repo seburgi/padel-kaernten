@@ -134,6 +134,10 @@ func run() error {
 		Queue:         queue,
 		NotifyCaller:  cfg.NotifyCaller,
 	}
+	if login, ok := sites.ParseLogin(cfg.ETennisLogin); ok {
+		h.Booking = &transport.Booking{Site: booking, Login: login}
+	}
+	log.Info("booking", "on", h.Booking != nil)
 	gamesSvc.Changed = h.GameChanged
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

@@ -110,6 +110,9 @@ type config struct {
 		UUID string `json:"uuid"`
 	} `json:"sport"`
 	ClubID string `json:"club_id"` // padelmates
+	// Booking is whether the app books here itself, with Seb's login
+	// (etennisbook.go); only eTennis venues.
+	Booking bool `json:"booking"`
 }
 
 type priceRule struct {

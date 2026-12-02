@@ -54,6 +54,10 @@ type Config struct {
 	// ReleaseNotesDir holds the What's new notes; the image copies them to
 	// /release_notes.
 	ReleaseNotesDir string
+	// ETennisLogin is the owner's login at Padel Ten's eTennis, JSON
+	// with username and password, from the secret padel-etennis-login
+	// (docs/design/booking-sites.md); empty or the stand-in is no booking.
+	ETennisLogin string
 }
 
 // Load reads the environment. It refuses to start without the gateway's
@@ -80,6 +84,7 @@ func Load() (Config, error) {
 		NotifyQueue:     os.Getenv("NOTIFY_QUEUE"),
 		NotifyURL:       os.Getenv("NOTIFY_URL"),
 		NotifyCaller:    strings.ToLower(strings.TrimSpace(os.Getenv("NOTIFY_CALLER"))),
+		ETennisLogin:    os.Getenv("ETENNIS_LOGIN"),
 	}
 	for _, a := range strings.Split(os.Getenv("GATEWAY_AUDIENCES"), ",") {
 		if a = strings.TrimSpace(a); a != "" {

@@ -134,6 +134,8 @@ type app struct {
 	key      *notify.Key
 	// now, when set, is the games' and availability's clock.
 	now func() time.Time
+	// booking, when set, is the app booking at Padel Ten (booking.go).
+	booking *transport.Booking
 }
 
 func setup(t *testing.T) *app {
@@ -191,6 +193,7 @@ func (a *app) router(pool *pgxpool.Pool) http.Handler {
 		Push:          notify.NewService(pool, a.key, "mailto:seb@example.at"),
 		Queue:         a.queue,
 		NotifyCaller:  apiAccount,
+		Booking:       a.booking,
 	}
 	gamesSvc.Changed = h.GameChanged
 	return transport.Router(h, a.dist)
