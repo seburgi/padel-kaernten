@@ -193,7 +193,7 @@ type opened struct {
 	base       string
 	html       string
 	cid, slots int
-	end        time.Time
+	begin, end time.Time
 }
 
 func (c *Client) open(ctx context.Context, id, court, day string, start, minutes int, l Login) (opened, error) {
@@ -253,7 +253,7 @@ func (c *Client) open(ctx context.Context, id, court, day string, start, minutes
 		return opened{}, &SiteError{ErrRefused, text(form.Error + " " + form.Msg)}
 	}
 	end := begin.Add(time.Duration(minutes) * time.Minute)
-	return opened{s: s, base: v.BaseURL, html: form.HTML, cid: cid, slots: slots, end: end}, nil
+	return opened{s: s, base: v.BaseURL, html: form.HTML, cid: cid, slots: slots, begin: begin, end: end}, nil
 }
 
 func (c *Client) read(ctx context.Context, method, target string, form url.Values) (string, error) {
@@ -698,10 +698,23 @@ func clues(page string) []string {
 			out = append(out, s)
 		}
 	}
+	var around []string
 	for _, m := range fmScriptBody.FindAllStringSubmatch(page, -1) {
-		for _, line := range strings.Split(m[1], "\n") {
+		lines := strings.Split(m[1], "\n")
+		for i, line := range lines {
 			if fmClue.MatchString(line) {
 				add("script: " + line)
+			}
+			if strings.Contains(line, "reservation/check") {
+				// How the page builds what it asks: the lines before.
+				for _, l := range lines[max(0, i-40):min(len(lines), i+3)] {
+					if l = strings.TrimSpace(fmSpace.ReplaceAllString(l, " ")); l != "" && len(around) < 45 {
+						if r := []rune(l); len(r) > 300 {
+							l = string(r[:300])
+						}
+						around = append(around, "submit: "+l)
+					}
+				}
 			}
 		}
 	}
@@ -716,7 +729,7 @@ func clues(page string) []string {
 	for _, m := range regexp.MustCompile(`(?is)<[a-z]+\b[^>]*split[^>]*>`).FindAllString(page, -1) {
 		add("split: " + m)
 	}
-	return out
+	return append(out, around...)
 }
 
 var fmSplit = regexp.MustCompile(`(?i)split|payment|factor`)
@@ -728,7 +741,15 @@ var fmSplit = regexp.MustCompile(`(?i)split|payment|factor`)
 // payment by Spielguthaben picked anew. said is what the answer held, for
 // the preview's log: keys, the payment choice, its fields' shape.
 func (o opened) check(ctx context.Context, f *filled) (said []string, err error) {
-	raw, err := o.s.read(ctx, http.MethodPost, o.base+"/ajax/reservation/check", f.values)
+	// The form holds neither the start nor the court; the page adds them
+	// (Padel Ten said "Startzeit fehlerhaft" without, 2026-12-02).
+	ask := url.Values{}
+	for k, v := range f.values {
+		ask[k] = v
+	}
+	ask.Set("starttime", strconv.FormatInt(o.begin.Unix(), 10))
+	ask.Set("court", strconv.Itoa(o.cid))
+	raw, err := o.s.read(ctx, http.MethodPost, o.base+"/ajax/reservation/check", ask)
 	if err != nil {
 		return nil, err
 	}
@@ -745,6 +766,19 @@ func (o opened) check(ctx context.Context, f *filled) (said []string, err error)
 	for _, k := range []string{"selectedPaymentOption", "submit", "success", "error", "msg"} {
 		if v, ok := answer[k]; ok {
 			said = append(said, "check "+k+": "+text(string(v)))
+		}
+	}
+	if v, ok := answer["success"]; ok {
+		var yes flag
+		if err := json.Unmarshal(v, &yes); err != nil || !yes {
+			var words []string
+			for _, k := range []string{"error", "msg", "message"} {
+				var w string
+				if json.Unmarshal(answer[k], &w) == nil && w != "" {
+					words = append(words, w)
+				}
+			}
+			return said, &SiteError{ErrRefused, text(strings.Join(words, " "))}
 		}
 	}
 	var nested struct {

@@ -142,7 +142,8 @@ anyone else's.
   themselves, which may list players by name. It asks
   `reservation/check` too, and its clues log that answer's keys and
   the payment section's fields (values only for payment and split
-  fields). Nothing that books is sent.
+  fields), and the script lines before the page's own call to it
+  (`submit: …`), how the page builds what it asks. Nothing that books is sent.
 - **Booking** (`POST /api/v1/games/{id}/booking`, "Jetzt buchen" in the
   sheet) opens the form anew and fills it as the page would send it
   (`sites.fill`): every field as it stands (radios and checkboxes only
@@ -150,7 +151,9 @@ anyone else's.
   seconds or the time in its label), the payment whose label says
   Guthaben, never another, plus the button's `data-*` as jQuery's
   `data()` names them. Then, as the page does whenever the end changes,
-  `POST /ajax/reservation/check` with the fields (`sites.check`): its
+  `POST /ajax/reservation/check` with the fields plus `starttime` (Unix
+  seconds) and `court` (its id), which the form lacks (without them:
+  "Startzeit fehlerhaft"); `success` 0 refuses, nothing saved. Its
   JSON brings `units.content` (the ends again, picked anew) and
   `paymentOptions.content`, the payment section with the payment by
   Guthaben (`credit_euro`) and how the price is split

@@ -223,6 +223,8 @@ func padelTenForm() string {
 <a data-path="help/open">?</a>
 </form><script>var btn = ".btn";
 $(btn).data('splitFactor', 3);
+var submitData = {endtime: $("#endtime").val()};
+$.post("/ajax/reservation/check", submitData, function() {});
 var other = 1;</script></div>`
 }
 
@@ -266,11 +268,13 @@ func TestBookETennis(t *testing.T) {
 		t.Fatalf("book: %+v %v", b, err)
 	}
 	end := time.Date(2026, 12, 4, 19, 30, 0, 0, Vienna).Unix()
-	if f.asked.Get("payment") != "credit" || f.asked.Get("endtime") != fmt.Sprint(end) || f.asked.Get("path") != "" {
+	if f.asked.Get("payment") != "credit" || f.asked.Get("endtime") != fmt.Sprint(end) || f.asked.Get("path") != "" ||
+		f.asked.Get("starttime") != fmt.Sprint(time.Date(2026, 12, 4, 18, 0, 0, 0, Vienna).Unix()) || f.asked.Get("court") != "15428" {
 		t.Errorf("check asked %s", f.asked.Encode())
 	}
 	if clues := strings.Join(p.Clues, "\n"); !strings.Contains(clues, "check keys: paymentOptions,selectedPaymentOption,submit,success,units") ||
-		!strings.Contains(clues, `check field: splitpriceoption radio "2" checked=true`) || !strings.Contains(clues, `check field: payment radio "credit_euro" checked=false`) {
+		!strings.Contains(clues, `check field: splitpriceoption radio "2" checked=true`) ||
+		!strings.Contains(clues, `submit: var submitData = {endtime: $("#endtime").val()};`) || !strings.Contains(clues, `check field: payment radio "credit_euro" checked=false`) {
 		t.Errorf("clues %s", clues)
 	}
 	want := url.Values{"endtime": {fmt.Sprint(end)}, "promotioncode": {""}, "payment": {"credit_euro"}, "agb": {"1"},
@@ -297,6 +301,7 @@ func TestBookETennis(t *testing.T) {
 		{"signed out", padelTenForm(), `{"login":true}`, 90, ErrSignIn, ""},
 		{"not JSON", padelTenForm(), `<html>`, 90, nil, ""},
 		{"check not JSON", padelTenForm(), "check:<html>", 90, nil, ""},
+		{"check refused", padelTenForm(), `check:{"success":0,"error":"Startzeit fehlerhaft"}`, 90, ErrRefused, "Startzeit fehlerhaft"},
 		{"check without credit", padelTenForm(), "check:" + strings.ReplaceAll(padelTenCheck(), "Wertguthaben", "Karte"), 90, ErrForm, "Padel Ten bietet keine Zahlung mit Guthaben an."},
 		{"check without the end", padelTenForm(), "check:" + strings.NewReplacer("19:30 Uhr", "später", fmt.Sprint(end), "0").Replace(padelTenCheck()), 90, ErrForm, ""},
 	} {
