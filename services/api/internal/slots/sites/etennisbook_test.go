@@ -212,6 +212,8 @@ func padelTenForm() string {
 		fmt.Fprintf(&opts, `<option value="%d"%s>%s Uhr</option>`, at.Unix(), map[bool]string{true: " selected", false: ""}[m == 60], at.Format("15:04"))
 	}
 	return `<div class="modal"><form class="reservation-form" data-parsley-validate>
+<input type='hidden' id='players' name='players' value='647449'><input type='hidden' name='starttime' value='1796403600'>
+<input type=hidden name=suser value=647449>
 <select name="endtime">` + opts.String() + `</select>
 <input type="hidden" name="promotioncode" value="">
 <input type="radio" name="payment" id="pay-credit" value="credit"><label for="pay-credit">über Wertguthaben Seb B. (derzeit &euro; 150,00)</label>
@@ -269,7 +271,7 @@ func TestBookETennis(t *testing.T) {
 	}
 	end := time.Date(2026, 12, 4, 19, 30, 0, 0, Vienna).Unix()
 	if f.asked.Get("payment") != "credit" || f.asked.Get("endtime") != fmt.Sprint(end) || f.asked.Get("path") != "" ||
-		f.asked.Get("starttime") != fmt.Sprint(time.Date(2026, 12, 4, 18, 0, 0, 0, Vienna).Unix()) || f.asked.Get("court") != "15428" || f.asked.Get("court_category") != "5191" {
+		f.asked.Get("starttime") != fmt.Sprint(time.Date(2026, 12, 4, 18, 0, 0, 0, Vienna).Unix()) || f.asked.Get("court") != "15428" || f.asked.Get("players") != "647449" {
 		t.Errorf("check asked %s", f.asked.Encode())
 	}
 	if clues := strings.Join(p.Clues, "\n"); !strings.Contains(clues, "check keys: paymentOptions,selectedPaymentOption,submit,success,units") ||
@@ -280,7 +282,7 @@ func TestBookETennis(t *testing.T) {
 		t.Errorf("clues %s", clues)
 	}
 	want := url.Values{"endtime": {fmt.Sprint(end)}, "promotioncode": {""}, "payment": {"credit_euro"}, "agb": {"1"},
-		"splitpriceoption": {"2"}, "split": {"4"},
+		"splitpriceoption": {"2"}, "split": {"4"}, "players": {"647449"}, "suser": {"647449"}, "starttime": {"1796403600"},
 		"timeIcon": {"t"}, "comment": {"Hallo & danke"}, "path": {"reservation/save"}, "class": {"reservation-form"},
 		"courtId": {"15428"}, "begin": {"1796403600"}}
 	if f.saved.Encode() != want.Encode() {

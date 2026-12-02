@@ -153,17 +153,17 @@ anyone else's.
   seconds or the time in its label), the payment whose label says
   Guthaben, never another, plus the button's `data-*` as jQuery's
   `data()` names them. Then, as the page does whenever the end changes,
-  `POST /ajax/reservation/check` with the fields plus `starttime` (Unix
-  seconds), `court` (its id) and `court_category`, which the form lacks (without them:
-  "Startzeit fehlerhaft"); `success` 0 refuses, nothing saved, and so
-  does `submit` 0 (Padel Ten does not call the form ready; seen
-  2026-12-02 with keys `players`, `playerSubmit`, `submitStatus`,
-  `addons`, while the save said "splitFactor invalid 1"). Its
+  `POST /ajax/reservation/check` with the fields, as the page sends
+  `form.reservation-data` serialized. Its hidden `players` and `suser`
+  (Seb's own id), `court` and `starttime` are written in single quotes,
+  which the app first missed: "Startzeit fehlerhaft", then price 0,00,
+  `submit` 0 and "splitFactor invalid 1" on save (2026-12-02); `attr`
+  reads all three quotings since. `success` 0 refuses, nothing saved,
+  and so does `submit` 0 (Padel Ten does not call the form ready). Its
   JSON brings `units.content` (the ends again, picked anew) and
   `paymentOptions.content`, the payment section with the payment by
   Guthaben (`credit_euro`) and how the price is split
-  (`splitpriceoption`, `split`); those fields join the form. Without
-  this step the site refused with "splitFactor invalid 1" (2026-12-02).
+  (`splitpriceoption`, `split`); those fields join the form.
   A check whose payment section has no payment by Guthaben refuses.
   Finally `POST /ajax/<data-path>`. A form without that
   end or a payment by Guthaben is refused (`ErrForm`), nothing sent. JSON

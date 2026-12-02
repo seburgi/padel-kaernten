@@ -194,7 +194,6 @@ type opened struct {
 	base       string
 	html       string
 	cid, slots int
-	category   int
 	begin, end time.Time
 }
 
@@ -255,7 +254,7 @@ func (c *Client) open(ctx context.Context, id, court, day string, start, minutes
 		return opened{}, &SiteError{ErrRefused, text(form.Error + " " + form.Msg)}
 	}
 	end := begin.Add(time.Duration(minutes) * time.Minute)
-	return opened{s: s, base: v.BaseURL, html: form.HTML, cid: cid, slots: slots, category: v.CategoryID, begin: begin, end: end}, nil
+	return opened{s: s, base: v.BaseURL, html: form.HTML, cid: cid, slots: slots, begin: begin, end: end}, nil
 }
 
 func (c *Client) read(ctx context.Context, method, target string, form url.Values) (string, error) {
@@ -395,10 +394,12 @@ func cellMinutes(attrs string, unit int) int {
 }
 
 var (
-	fmTag      = regexp.MustCompile(`(?is)<(input|select|textarea)\b([^>]*)>`)
-	fmSelect   = regexp.MustCompile(`(?is)<select\b([^>]*)>(.*?)</select>`)
-	fmOption   = regexp.MustCompile(`(?is)<option\b[^>]*>(.*?)</option>`)
-	fmAttr     = regexp.MustCompile(`(?is)([a-z-]+)\s*=\s*"([^"]*)"`)
+	fmTag    = regexp.MustCompile(`(?is)<(input|select|textarea)\b([^>]*)>`)
+	fmSelect = regexp.MustCompile(`(?is)<select\b([^>]*)>(.*?)</select>`)
+	fmOption = regexp.MustCompile(`(?is)<option\b[^>]*>(.*?)</option>`)
+	// fmAttr is an attribute in double, single or no quotes: Padel Ten's
+	// hidden fields (players, court, starttime) use single quotes.
+	fmAttr     = regexp.MustCompile(`(?is)([a-z_:][-a-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
 	fmRequired = regexp.MustCompile(`(?i)\brequired\b`)
 	fmAction   = regexp.MustCompile(`(?is)data-path="([^"]*)"`)
 	fmEuro     = regexp.MustCompile(`(?:€|&euro;)\s*-?\d+(?:[.,]\d{1,2})?|-?\d+(?:[.,]\d{1,2})?\s*(?:€|&euro;)`)
@@ -476,7 +477,7 @@ func readForm(page string) Preview {
 func attr(attrs, name string) string {
 	for _, m := range fmAttr.FindAllStringSubmatch(attrs, -1) {
 		if strings.EqualFold(m[1], name) {
-			return html.UnescapeString(m[2])
+			return html.UnescapeString(m[2] + m[3] + m[4])
 		}
 	}
 	return ""
@@ -866,15 +867,18 @@ func skeleton(page string) []string {
 // payment by Spielguthaben picked anew. said is what the answer held, for
 // the preview's log: keys, the payment choice, its fields' shape.
 func (o opened) check(ctx context.Context, f *filled) (said []string, err error) {
-	// The form holds neither the start nor the court; the page adds them
-	// (Padel Ten said "Startzeit fehlerhaft" without, 2026-12-02).
+	// The form's hidden fields hold the start and the court; should they
+	// be missing, Padel Ten says "Startzeit fehlerhaft" (2026-12-02).
 	ask := url.Values{}
 	for k, v := range f.values {
 		ask[k] = v
 	}
-	ask.Set("starttime", strconv.FormatInt(o.begin.Unix(), 10))
-	ask.Set("court", strconv.Itoa(o.cid))
-	ask.Set("court_category", strconv.Itoa(o.category))
+	if ask.Get("starttime") == "" {
+		ask.Set("starttime", strconv.FormatInt(o.begin.Unix(), 10))
+	}
+	if ask.Get("court") == "" {
+		ask.Set("court", strconv.Itoa(o.cid))
+	}
 	raw, err := o.s.read(ctx, http.MethodPost, o.base+"/ajax/reservation/check", ask)
 	if err != nil {
 		return nil, err
