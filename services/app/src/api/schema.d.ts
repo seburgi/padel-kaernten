@@ -699,6 +699,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/booking/credit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The owner's Spielguthaben at Padel Ten, as the app last saw it
+     * @description Only the owner; anyone else gets 403 with type not-owner. The booking form shows the credit before each booking the app makes, so this is the credit then, less that game's price. 404 no-credit before the app has booked there; 404 too when the app books nowhere.
+     */
+    get: operations["getBookingCredit"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/games/{gameId}/players/me": {
     parameters: {
       query?: never;
@@ -1180,6 +1200,20 @@ export interface components {
       minutes: number;
       venueName: string;
       court: string;
+    };
+    BookingCredit: {
+      venueName: string;
+      /** @description The credit once the game booked then is paid. */
+      credit: components["schemas"]["Money"];
+      /** @description What the booking form showed before that booking. */
+      before: components["schemas"]["Money"];
+      /** Format: date-time */
+      seenAt: string;
+      /**
+       * Format: int64
+       * @description The game booked then; absent when it is gone.
+       */
+      gameId?: number;
     };
     /** @description What the venue's booking page shows of the game's reservation, read with the owner's login. */
     CancelPreview: {
@@ -2247,6 +2281,27 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Game"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  getBookingCredit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The credit as last seen. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BookingCredit"];
         };
       };
       default: components["responses"]["Problem"];

@@ -146,6 +146,11 @@ func (c *Client) PreviewETennis(ctx context.Context, id, court, day string, star
 type Booked struct {
 	// Message is its own words, when it had any.
 	Message string
+	// Credit is the account's Spielguthaben in cents as the form showed it
+	// before this booking ("über Wertguthaben … (derzeit € 150,00)"), nil
+	// when the form named no amount (Seb, 2026-12-03: read it with each
+	// booking).
+	Credit *int
 }
 
 // BookETennis books court at venue id from start for minutes with l, paid
@@ -185,8 +190,39 @@ func (c *Client) BookETennis(ctx context.Context, id, court, day string, start, 
 	case !bool(out.Success):
 		return Booked{}, &SiteError{ErrRefused, words}
 	}
-	return Booked{Message: words}, nil
+	b := Booked{Message: words}
+	if c, ok := Cents(f.pays); ok {
+		b.Credit = &c
+	}
+	return b, nil
 }
+
+// Cents is the last amount in euros in s ("derzeit € 1.234,50", "150,00 €")
+// in cents, false when s names none.
+func Cents(s string) (int, bool) {
+	m := fmCents.FindAllStringSubmatch(html.UnescapeString(s), -1)
+	if len(m) == 0 {
+		return 0, false
+	}
+	last := m[len(m)-1]
+	sign, whole, frac := last[1]+last[4], last[2]+last[5], last[3]+last[6]
+	e, err := strconv.Atoi(strings.ReplaceAll(whole, ".", ""))
+	if err != nil {
+		return 0, false
+	}
+	c := 0
+	if frac != "" {
+		c, _ = strconv.Atoi((frac + "0")[:2])
+	}
+	if sign == "-" {
+		return -(e*100 + c), true
+	}
+	return e*100 + c, true
+}
+
+// fmCents is an amount in euros with the sign before or after: sign, whole
+// euros (dots group thousands) and cents, twice.
+var fmCents = regexp.MustCompile(`€\s*(-?)(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?|(-?)(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*€`)
 
 // opened is a signed-in session with the booking form open.
 type opened struct {

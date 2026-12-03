@@ -348,6 +348,11 @@ func (h *Handler) UpdateGame(w http.ResponseWriter, r *http.Request, id gen.Game
 	if body.Note != nil {
 		note = *body.Note
 	}
+	// What the game was, for a reservation it may no longer need (release.go).
+	var before games.Game
+	if body.State != nil || body.Move != nil {
+		before, _ = h.Games.Get(r.Context(), email, id)
+	}
 	switch {
 	case given != 1 || note != "" && body.Move == nil && body.State == nil:
 		err = games.ErrInvalid
@@ -374,6 +379,9 @@ func (h *Handler) UpdateGame(w http.ResponseWriter, r *http.Request, id gen.Game
 				VenueID: m.VenueId, Court: m.Court, Day: m.Day.Format(time.DateOnly), Start: m.Start, Minutes: m.Minutes,
 			}, note, venues)
 		}
+	}
+	if err == nil && before.ID != 0 {
+		h.release(r.Context(), before, g)
 	}
 	h.answerGame(w, r, http.StatusOK, email, g, err)
 }

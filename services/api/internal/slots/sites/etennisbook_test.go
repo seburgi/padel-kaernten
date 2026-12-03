@@ -276,6 +276,9 @@ func TestBookETennis(t *testing.T) {
 	if err != nil || b.Message != "Reservierung gespeichert" {
 		t.Fatalf("book: %+v %v", b, err)
 	}
+	if b.Credit == nil || *b.Credit != 15000 {
+		t.Errorf("credit %v", b.Credit)
+	}
 	end := time.Date(2026, 12, 4, 19, 30, 0, 0, Vienna).Unix()
 	if f.asked.Get("payment") != "credit" || f.asked.Get("endtime") != fmt.Sprint(end) || f.asked.Get("path") != "" ||
 		f.asked.Get("starttime") != fmt.Sprint(time.Date(2026, 12, 4, 18, 0, 0, 0, Vienna).Unix()) || f.asked.Get("court") != "15428" || f.asked.Get("players") != "647449" {
@@ -401,6 +404,28 @@ func TestSkeleton(t *testing.T) {
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %s in\n%s", want, got)
+		}
+	}
+}
+
+// The Spielguthaben is read as Padel Ten writes amounts (Seb, 2026-12-03).
+func TestCents(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want int
+		ok   bool
+	}{
+		{"über Wertguthaben Seb B. (derzeit € 150,00)", 15000, true},
+		{"über Wertguthaben (derzeit &euro; 1.234,5)", 123450, true},
+		{"Preis 33 € , Guthaben 84,20 €", 8420, true},
+		{"€ -12,00", -1200, true},
+		{"€ 7", 700, true},
+		{"über Wertguthaben", 0, false},
+		{"", 0, false},
+	} {
+		got, ok := Cents(tc.in)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("Cents(%q) = %d %v, want %d %v", tc.in, got, ok, tc.want, tc.ok)
 		}
 	}
 }

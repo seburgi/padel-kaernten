@@ -140,6 +140,7 @@ func (h *Handler) runAutoBook(ctx context.Context, job bookJob) {
 		return
 	}
 	h.Log.InfoContext(ctx, "booked at the venue by itself", "game", g.ID, "venue", g.VenueID, "said", done.Message)
+	h.sawCredit(ctx, g, done)
 	key := uuid.NewSHA1(autoKey, []byte(strconv.FormatInt(g.ID, 10)+"/"+job.Key)).String()
 	if _, err := h.Games.Book(ctx, h.Owner, key, g.ID); err != nil {
 		h.Log.ErrorContext(ctx, "booked at the venue by itself but not marked booked", "game", g.ID, "error", err)
@@ -147,8 +148,12 @@ func (h *Handler) runAutoBook(ctx context.Context, job bookJob) {
 			fmt.Sprintf("Die App hat %s in %s gebucht, konnte das Spiel aber nicht als gebucht eintragen.", g.Court, g.VenueName))
 		return
 	}
+	left := ""
+	if done.Credit != nil && g.PriceCents != nil {
+		left = " Guthaben danach: " + euroText(*done.Credit-*g.PriceCents) + "."
+	}
 	h.tellOwner(ctx, "booked-"+tag, g, "Automatisch gebucht: "+when,
-		fmt.Sprintf("%s, %s. Bezahlt mit deinem Spielguthaben; die anderen geben dir ihren Anteil.", g.VenueName, g.Court))
+		fmt.Sprintf("%s, %s. Bezahlt mit deinem Spielguthaben; die anderen geben dir ihren Anteil.%s", g.VenueName, g.Court, left))
 }
 
 // autoFailure is why the app could not book g, for the owner.

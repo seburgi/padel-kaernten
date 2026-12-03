@@ -251,6 +251,7 @@ func (h *Handler) BookGame(w http.ResponseWriter, r *http.Request, id gen.GameId
 		return
 	}
 	h.Log.InfoContext(r.Context(), "booked at the venue", "game", g.ID, "venue", g.VenueID, "said", done.Message)
+	h.sawCredit(r.Context(), g, done)
 	booked, err := h.Games.Book(r.Context(), email, params.IdempotencyKey.String(), id)
 	if err != nil {
 		h.Log.ErrorContext(r.Context(), "booked at the venue but not marked booked", "game", g.ID, "error", err)

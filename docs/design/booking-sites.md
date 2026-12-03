@@ -220,6 +220,31 @@ anyone else's.
   queue never books twice; a second task finds the game booked. Games
   that were full before this existed are left until something fills them
   again.
+- **Cancelling along** (Seb, 2026-12-03; `transport/release.go`): when
+  whoever proposed a game booked with the owner's login (by hand or by
+  the app: booked, `bookedBy` the owner, at a venue the app books at)
+  calls it off or moves it to another time, day or venue, `UpdateGame`
+  reads the game before the write and, once the write is in, cancels that
+  reservation as "Jetzt stornieren" does, before it answers. The owner
+  hears "Storniert", or "Nicht storniert" with Padel Ten's words, or,
+  within 24 hours, "Reservierung bleibt" (the app cancels nothing then;
+  it would cost the money anyway). None there is fine and only logged.
+  The game's own change never fails for it. Another court at the same
+  time keeps the game booked, so the app cancels nothing and tells the
+  owner "Anderer Platz" to change it on Padel Ten's page.
+- **Spielguthaben** (Seb, 2026-12-03: "das aktuelle Guthaben immer wieder
+  mal synchronisieren ... pro Spiel, das gebucht wurde";
+  `transport/credit.go`, `games/credit.go`, migration 0016): the payment
+  choice of the booking form names it ("über Wertguthaben … (derzeit €
+  150,00)"), so every booking the app makes, by hand or by itself, keeps
+  that amount (`sites.Cents`, `Booked.Credit`) with the game and its
+  price in `venue_credit`, one row per venue. `GET /api/v1/booking/credit`
+  (the owner alone, else 403 `not-owner`; 404 `no-credit` before the
+  first booking) hands the credit after it (the amount less the game's
+  price) and the amount before; Mehr shows it to him under the pages
+  (`games/Credit.tsx`), "Automatisch gebucht" says it too. Nothing else
+  asks Padel Ten for it: a cancel, or money loaded on the site, shows
+  only with the next booking.
 - **Never within 24 hours** of the game (Seb, 2026-12-02): Padel Ten
   cancels for free only until then, so the API answers 409 `too-late`
   and the sheet has no "Jetzt buchen". Test bookings are always several
@@ -246,11 +271,10 @@ anyone else's.
 ## Traps
 
 - **A game the app booked for Seb stays the proposer's to change.** If
-  whoever proposed it calls it off ("Spiel absagen"), the reservation at
-  Padel Ten stays; Seb hears "Abgesagt" like everyone in and cancels on
-  Padel Ten's page (the app's cancel takes booked games only). And if they
-  tap "Gebucht" while the app books, the task finds the game booked and
-  stops, but a booking already sent stays.
+  they tap "Gebucht" while the app books, the task finds the game booked
+  and stops, but a booking already sent stays. A cancel along happens in
+  the request of whoever changed the game; if the API dies in between,
+  the reservation stays and nobody hears of it.
 - **The sites change without notice.** Eversports' `/api/slot` changed its
   shape once already. The tests read saved pages (`testdata/`, names
   removed); when a site changes, save a new page there and fix the reader.

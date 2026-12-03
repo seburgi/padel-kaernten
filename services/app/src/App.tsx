@@ -18,6 +18,7 @@ import { Availability, MyVenues, useMyVenues } from "./availability/Availability
 import { Courts } from "./courts/Courts";
 import { AskGroup } from "./games/AskGroup";
 import { BestFits } from "./games/BestFits";
+import { Credit } from "./games/Credit";
 import { Fits } from "./games/Fits";
 import { Game } from "./games/Game";
 import { Upcoming } from "./games/Upcoming";
@@ -204,6 +205,7 @@ export function App() {
                 unread={unread.length}
                 canInvite={canInvite}
                 name={me.data?.name}
+                credit={<Credit owner={canInvite} />}
                 venues={<MyVenues />}
               />
             }

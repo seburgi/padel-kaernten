@@ -27,11 +27,14 @@ export function More({
   unread,
   canInvite,
   name,
+  credit,
   venues,
 }: {
   unread: number;
   canInvite: boolean;
   name?: string;
+  /** Seb's Spielguthaben at Padel Ten, under the pages (games/Credit.tsx). */
+  credit?: ReactNode;
   venues?: ReactNode;
 }) {
   const rows: { to: string; label: string; icon: IconName; note?: string }[] = [
@@ -68,6 +71,7 @@ export function More({
           </li>
         ))}
       </ul>
+      {credit}
       {venues}
     </main>
   );

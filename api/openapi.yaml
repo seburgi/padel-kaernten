@@ -821,6 +821,24 @@ paths:
                 $ref: "#/components/schemas/Game"
         default:
           $ref: "#/components/responses/Problem"
+  /api/v1/booking/credit:
+    get:
+      operationId: getBookingCredit
+      summary: The owner's Spielguthaben at Padel Ten, as the app last saw it
+      description: >-
+        Only the owner; anyone else gets 403 with type not-owner. The
+        booking form shows the credit before each booking the app makes, so
+        this is the credit then, less that game's price. 404 no-credit
+        before the app has booked there; 404 too when the app books nowhere.
+      responses:
+        "200":
+          description: The credit as last seen.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingCredit"
+        default:
+          $ref: "#/components/responses/Problem"
   /api/v1/games/{gameId}/players/me:
     parameters:
       - $ref: "#/components/parameters/GameId"
@@ -1709,6 +1727,25 @@ components:
           type: string
         court:
           type: string
+    BookingCredit:
+      type: object
+      required: [venueName, credit, before, seenAt]
+      properties:
+        venueName:
+          type: string
+        credit:
+          description: The credit once the game booked then is paid.
+          $ref: "#/components/schemas/Money"
+        before:
+          description: What the booking form showed before that booking.
+          $ref: "#/components/schemas/Money"
+        seenAt:
+          type: string
+          format: date-time
+        gameId:
+          type: integer
+          format: int64
+          description: The game booked then; absent when it is gone.
     CancelPreview:
       type: object
       description: What the venue's booking page shows of the game's reservation, read with the owner's login.

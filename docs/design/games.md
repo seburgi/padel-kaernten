@@ -77,7 +77,9 @@
   (`booking-sites.md`). On the games he booked there, "Bei Padel Ten
   stornieren" (`canCancel`) cancels the reservation and sets the game
   back to proposed (`Service.Unbook`, event `unbooked`: no longer booked,
-  no code, who is in stays in), also never within 24 hours.
+  no code, who is in stays in), also never within 24 hours. When whoever
+  proposed such a game calls it off or moves it, the app cancels the
+  reservation there too (`booking-sites.md`, "Cancelling along").
 - **Access code** (Seb, 2026-11-19; `games.code`, migration 0011): some
   venues, like Padel Ten, send a code to type in at the door. Whoever
   proposed the game enters it in the sheet that "Gebucht" opens (`PATCH`

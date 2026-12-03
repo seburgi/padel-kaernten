@@ -16,10 +16,12 @@ import (
 // fakeBooker stands in for Padel Ten's booking site.
 type fakeBooker struct {
 	err, bookErr, cancelErr, goneErr error
-	calls                            []string
-	booked                           []string
-	looked                           []string
-	gone                             []string
+	// credit is the Spielguthaben the form shows before a booking.
+	credit *int
+	calls  []string
+	booked []string
+	looked []string
+	gone   []string
 }
 
 func (f *fakeBooker) CancelETennis(_ context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Cancelled, error) {
@@ -43,7 +45,7 @@ func (f *fakeBooker) BookETennis(_ context.Context, id, court, day string, start
 		return sites.Booked{}, f.bookErr
 	}
 	f.booked = append(f.booked, fmt.Sprintf("%s %s %s %d %d %s", id, court, day, start, minutes, l.Username))
-	return sites.Booked{Message: "Reservierung gespeichert"}, nil
+	return sites.Booked{Message: "Reservierung gespeichert", Credit: f.credit}, nil
 }
 
 func (f *fakeBooker) PreviewETennis(_ context.Context, id, court, day string, start, minutes int, l sites.Login) (sites.Preview, error) {
