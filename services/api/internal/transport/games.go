@@ -300,6 +300,7 @@ func (h *Handler) ListGames(w http.ResponseWriter, r *http.Request, params gen.L
 	seen := map[int64]groups.Group{}
 	venues, _, _ := h.venues(r.Context(), groups.Anywhere) // links and courtTaken; none without a snapshot
 	win := h.Games.Window()
+	on := h.autoOn(r.Context())
 	for _, g := range list {
 		grp, ok := seen[g.GroupID]
 		if !ok {
@@ -309,7 +310,7 @@ func (h *Handler) ListGames(w http.ResponseWriter, r *http.Request, params gen.L
 			}
 			seen[g.GroupID] = grp
 		}
-		out.Items = append(out.Items, gameOut(g, grp, venues, win, email, h.bookingCan(g, email, win)))
+		out.Items = append(out.Items, gameOut(g, grp, venues, win, email, h.bookingCan(g, grp, email, win, on)))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -483,7 +484,7 @@ func (h *Handler) answerGame(w http.ResponseWriter, r *http.Request, status int,
 	}
 	venues, _, _ := h.venues(r.Context(), groups.Anywhere) // links and courtTaken; none without a snapshot
 	win := h.Games.Window()
-	writeJSON(w, status, gameOut(g, grp, venues, win, viewer, h.bookingCan(g, viewer, win)))
+	writeJSON(w, status, gameOut(g, grp, venues, win, viewer, h.bookingCan(g, grp, viewer, win, h.autoOn(r.Context()))))
 }
 
 // gameOut is a game as the API hands it out; venues, the latest snapshot,
@@ -550,6 +551,9 @@ func gameOut(g games.Game, grp groups.Group, venues []games.Venue, w games.Windo
 	}
 	if can.cancel {
 		out.CanCancel = &can.cancel
+	}
+	if can.auto {
+		out.AutoBook = &can.auto
 	}
 	return out
 }

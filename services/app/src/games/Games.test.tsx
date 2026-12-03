@@ -355,6 +355,19 @@ describe("Fits", () => {
 });
 
 describe("Game", () => {
+  it("says the app books it, when it does", async () => {
+    serve({
+      "GET /api/v1/me": () => answer(200, anna),
+      "GET /api/v1/games/7": () => answer(200, game({ proposedBy: anna, autoBook: true })),
+      "GET /api/v1/groups/1": () => answer(200, group),
+    });
+    at("/games/7", <Game notify={<p>Mitteilungen?</p>} />, "/games/:id");
+    expect(await screen.findByText(/bucht die App das Spiel selbst/)).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { current: "step" })).toBeInTheDocument();
+    expect(screen.getByText(/Die App bucht bei Padel Villach/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gebucht" })).toBeInTheDocument();
+  });
+
   it("lets the proposer book and cancel", async () => {
     let g = game({
       lineup: [

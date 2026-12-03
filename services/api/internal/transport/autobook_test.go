@@ -190,11 +190,67 @@ func TestAutoBook(t *testing.T) {
 	}
 	site.bookErr = nil
 
-	// A game Seb is not in: the app leaves it alone.
+	// A game Seb is not in, in a group he is in: the app books it too (Seb,
+	// 2026-12-03), and Anna, who proposed it, sees so before.
 	other := propose(anna, 2)
-	join(other, markus, lisa, eva)
+	if w := a.do(a.as(anna, "GET", other, "")); !strings.Contains(w.Body.String(), `"autoBook":true`) {
+		t.Errorf("anna not shown the app books: %s", w.Body)
+	}
+	// Seb switches it off: no task, and nobody is shown it.
+	if w := a.send(anna, "PUT", "/api/v1/booking/auto", `{"on":false}`); w.Code != 403 {
+		t.Errorf("anna switches: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(seb, "PUT", "/api/v1/booking/auto", `{"on":false}`); w.Code != 200 || w.Body.String() != `{"on":false}`+"\n" {
+		t.Errorf("seb switches off: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(seb, "PUT", "/api/v1/booking/auto", `{`); w.Code != 400 {
+		t.Errorf("a broken switch: %d %s", w.Code, w.Body)
+	}
+	if w := a.do(a.as(anna, "GET", "/api/v1/booking/auto", "")); w.Code != 403 {
+		t.Errorf("anna reads the switch: %d %s", w.Code, w.Body)
+	}
+	if w := a.do(a.as(seb, "GET", "/api/v1/booking/auto", "")); w.Body.String() != `{"on":false}`+"\n" {
+		t.Errorf("switch: %s", w.Body)
+	}
+	if w := a.do(a.as(anna, "GET", other, "")); strings.Contains(w.Body.String(), "autoBook") {
+		t.Errorf("shown while off: %s", w.Body)
+	}
+	join(other, markus, lisa)
+	a.queue.take()
+	join(other, eva)
 	if jobs := a.tasks.take(); len(jobs) != 0 {
-		t.Errorf("a task for a game without seb: %q", jobs)
+		t.Errorf("a task while off: %q", jobs)
+	}
+	// On again: Eva steps out and back in, and the app books.
+	if w := a.send(seb, "PUT", "/api/v1/booking/auto", `{"on":true}`); w.Code != 200 {
+		t.Errorf("seb switches on: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(eva, "PUT", other+"/players/me", `{"answer":"out"}`); w.Code != 200 {
+		t.Fatalf("eva out: %d %s", w.Code, w.Body)
+	}
+	a.queue.take()
+	join(other, eva)
+	jobs = a.tasks.take()
+	if len(jobs) != 1 {
+		t.Fatalf("no task for a game without seb: %q", jobs)
+	}
+	if full := a.queue.take(); len(full) != 1 || full[0].To[0] != anna || !strings.Contains(full[0].Body, "Die App bucht jetzt selbst") {
+		t.Errorf("anna not told the app books: %+v", full)
+	}
+	// Refused: Anna hears it too, since Seb does not play.
+	site.bookErr = &sites.SiteError{Err: sites.ErrRefused, Message: "Zu wenig Guthaben"}
+	if w := task(apiAccount, jobs[0]); w.Code != http.StatusNoContent {
+		t.Fatalf("task: %d %s", w.Code, w.Body)
+	}
+	if told := a.queue.take(); len(told) != 1 || len(told[0].To) != 2 || told[0].To[1] != anna {
+		t.Errorf("anna not told it failed: %+v", told)
+	}
+	site.bookErr = nil
+	if w := task(apiAccount, jobs[0]); w.Code != http.StatusNoContent || len(site.booked) != 2 {
+		t.Fatalf("task: %d, booked %q", w.Code, site.booked)
+	}
+	if w := a.do(a.as(anna, "GET", other, "")); !strings.Contains(w.Body.String(), fmt.Sprintf(`"bookedBy":{"email":%q`, seb)) {
+		t.Errorf("not booked by seb: %s", w.Body)
 	}
 
 	// Less than 24 hours before: no task, Seb hears to book himself.

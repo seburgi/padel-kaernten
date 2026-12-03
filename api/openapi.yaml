@@ -839,6 +839,46 @@ paths:
                 $ref: "#/components/schemas/BookingCredit"
         default:
           $ref: "#/components/responses/Problem"
+  /api/v1/booking/auto:
+    get:
+      operationId: getAutoBooking
+      summary: Whether the app books games at Padel Ten by itself
+      description: >-
+        Only the owner; anyone else gets 403 with type not-owner. On until
+        the owner switches it off.
+      responses:
+        "200":
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutoBooking"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setAutoBooking
+      summary: Switch the app's own booking on or off
+      description: >-
+        Only the owner. Off, the app books nothing by itself, also not the
+        games he plays in; whoever proposed a game books it as before.
+        Saying the same twice changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutoBooking"
+      responses:
+        "200":
+          description: The switch as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutoBooking"
+        default:
+          $ref: "#/components/responses/Problem"
   /api/v1/games/{gameId}/players/me:
     parameters:
       - $ref: "#/components/parameters/GameId"
@@ -1869,6 +1909,14 @@ components:
             venue the app books at with their login, before its day is over,
             when that login is set up: the app may look up, and later
             cancel, the reservation there. Absent otherwise.
+        autoBook:
+          type: boolean
+          description: >-
+            True when the app books this proposed game by itself at the
+            venue, with the owner's login and credit, once every place is
+            taken: at a venue it books at, in a group the owner is in,
+            whether he plays or not, with the app's own booking switched on.
+            Absent otherwise.
     GameMoved:
       type: object
       description: The game's last move, absent when it never moved; where and when it was before.
@@ -1891,6 +1939,13 @@ components:
           type: string
         court:
           type: string
+    AutoBooking:
+      type: object
+      required: [on]
+      properties:
+        on:
+          type: boolean
+          description: Whether the app books games by itself.
     Konto:
       type: object
       required: [balances, entries, people]

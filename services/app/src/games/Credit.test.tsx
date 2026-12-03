@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { answer, problem, serve, type Sent } from "../test/fetch";
 import { renderWithQuery } from "../test/render";
@@ -28,11 +29,47 @@ describe("Credit", () => {
     expect(screen.queryByLabelText("Spielguthaben")).toBeNull();
     expect(calls).toHaveLength(0);
     unmount();
-    serve({ "GET /api/v1/booking/credit": () => problem(404, "no-credit") }, calls);
+    serve(
+      {
+        "GET /api/v1/booking/credit": () => problem(404, "no-credit"),
+        "GET /api/v1/booking/auto": () => answer(200, { on: true }),
+      },
+      calls,
+    );
     renderWithQuery(<Credit owner />);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(calls).toHaveLength(1);
+    expect(await screen.findByRole("switch", { name: "Automatisch buchen" })).toBeChecked();
+    expect(calls.filter((c) => c.url.pathname.endsWith("/credit"))).toHaveLength(1);
     expect(screen.queryByLabelText("Spielguthaben")).toBeNull();
+  });
+
+  it("lets Seb switch the app's own booking off and on", async () => {
+    const calls: Sent[] = [];
+    serve(
+      {
+        "GET /api/v1/booking/credit": () => problem(404, "no-credit"),
+        "GET /api/v1/booking/auto": () => answer(200, { on: true }),
+        "PUT /api/v1/booking/auto": (sent) => answer(200, sent.body),
+      },
+      calls,
+    );
+    renderWithQuery(<Credit owner />);
+    const toggle = await screen.findByRole("switch", { name: "Automatisch buchen" });
+    expect(screen.getByText(/auch wenn du nicht mitspielst/)).toBeTruthy();
+    await userEvent.click(toggle);
+    expect(await screen.findByText(/Aus: Die App bucht nichts selbst/)).toBeTruthy();
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ on: false });
+    expect(calls.find((c) => c.method === "PUT")?.headers.get("Idempotency-Key")).toBeTruthy();
+  });
+
+  it("says when the switch did not take", async () => {
+    serve({
+      "GET /api/v1/booking/credit": () => problem(404, "no-credit"),
+      "GET /api/v1/booking/auto": () => answer(200, { on: false }),
+      "PUT /api/v1/booking/auto": () => problem(500, "internal"),
+    });
+    renderWithQuery(<Credit owner />);
+    await userEvent.click(await screen.findByRole("switch", { name: "Automatisch buchen" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
   });
 
   it("says when, in Vienna", () => {

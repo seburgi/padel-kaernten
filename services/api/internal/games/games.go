@@ -592,6 +592,17 @@ func (s *Service) SetState(ctx context.Context, who, key string, id int64, state
 // paid the shares. A game booked already by who is left as it is;
 // ErrClosed when it is cancelled or booked by someone else.
 func (s *Service) Book(ctx context.Context, who, key string, id int64) (Game, error) {
+	return s.book(ctx, who, key, id, false)
+}
+
+// BookWithLogin marks a proposed game booked by who after the app booked
+// it at the venue with who's login: any member of its group, in the game
+// or not (Seb, 2026-12-03: the app books every game of a group he is in).
+func (s *Service) BookWithLogin(ctx context.Context, who, key string, id int64) (Game, error) {
+	return s.book(ctx, who, key, id, true)
+}
+
+func (s *Service) book(ctx context.Context, who, key string, id int64, member bool) (Game, error) {
 	return s.write(ctx, who, key, "game-book", id, nil, func(tx pgx.Tx, g Game) ([]Event, error) {
 		if g.State == Booked && g.BookedBy == who {
 			return nil, nil
@@ -602,7 +613,7 @@ func (s *Service) Book(ctx context.Context, who, key string, id int64) (Game, er
 		if err := lineup(ctx, tx, &g); err != nil {
 			return nil, err
 		}
-		if who != g.ProposedBy && !slices.ContainsFunc(g.Lineup, func(p Player) bool { return p.Email == who && p.State == In }) {
+		if !member && who != g.ProposedBy && !slices.ContainsFunc(g.Lineup, func(p Player) bool { return p.Email == who && p.State == In }) {
 			return nil, ErrForbidden
 		}
 		if _, err := tx.Exec(ctx, `

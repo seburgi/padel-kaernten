@@ -186,7 +186,11 @@ export function Game({ notify }: { notify?: ReactNode }) {
   const silent = (group.data?.memberList ?? []).filter((m) => !answered.has(m.email));
   const full = ins.length >= g.players;
   const could = byTime(g, silent, times.data?.members);
-  const booker = proposer ? "Du buchst" : `${shown(g.proposedBy)} bucht`;
+  const booker = g.autoBook
+    ? "Die App bucht"
+    : proposer
+      ? "Du buchst"
+      : `${shown(g.proposedBy)} bucht`;
   const unpaid = owing(g);
   const headline = g.payDue
     ? unpaid.length === 0
@@ -454,12 +458,20 @@ export function Game({ notify }: { notify?: ReactNode }) {
       {proposer && open && (
         <section className="mb-6">
           <h2 className="mb-1 font-semibold">Buchen</h2>
-          <p className="mb-2 text-sm text-ink-muted">
-            Gebucht wird auf der Seite der Anlage. Danach hier „Gebucht“ tippen, damit alle es
-            wissen.
-            {!full &&
-              ` Noch ${g.players - ins.length === 1 ? "fehlt eine Person" : `fehlen ${g.players - ins.length}`}: bucht am besten erst, wenn ihr ${countWord(g.players)} seid.`}
-          </p>
+          {g.autoBook ? (
+            <p className="mb-2 text-sm text-ink-muted">
+              Sobald ihr {countWord(g.players)} seid, bucht die App das Spiel selbst bei{" "}
+              {g.venueName}, mehr als 24 Stunden vorher. Du musst nichts tun; die Anteile kommen
+              nach dem Spiel aufs Konto. Buchst du doch selbst, tipp danach auf „Gebucht“.
+            </p>
+          ) : (
+            <p className="mb-2 text-sm text-ink-muted">
+              Gebucht wird auf der Seite der Anlage. Danach hier „Gebucht“ tippen, damit alle es
+              wissen.
+              {!full &&
+                ` Noch ${g.players - ins.length === 1 ? "fehlt eine Person" : `fehlen ${g.players - ins.length}`}: bucht am besten erst, wenn ihr ${countWord(g.players)} seid.`}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             {g.link && (
               <a href={g.link} target="_blank" rel="noreferrer" className={quiet}>
@@ -481,7 +493,7 @@ export function Game({ notify }: { notify?: ReactNode }) {
                 type="button"
                 // Not the obvious next step while people are missing (Seb,
                 // 2026-11-04).
-                className={full ? primary : quiet}
+                className={full && !g.autoBook ? primary : quiet}
                 disabled={setState.isPending}
                 onClick={() => {
                   setState.reset();

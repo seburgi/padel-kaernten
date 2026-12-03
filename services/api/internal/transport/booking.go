@@ -9,9 +9,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/seburgi/padel-kaernten/services/api/internal/games"
+	"github.com/seburgi/padel-kaernten/services/api/internal/groups"
 	"github.com/seburgi/padel-kaernten/services/api/internal/platform/problem"
 	"github.com/seburgi/padel-kaernten/services/api/internal/slots/sites"
 	"github.com/seburgi/padel-kaernten/services/api/internal/transport/gen"
@@ -81,11 +83,24 @@ func (h *Handler) canCancel(g games.Game, viewer string, w games.Window) bool {
 		g.State == games.Booked && g.Day >= w.Today && sites.Bookable(g.VenueID)
 }
 
-// bookingCan is what the app may do at the venue for a viewer of a game.
-type bookingCan struct{ book, cancel bool }
+// bookingCan is what the app may do at the venue for a viewer of a game,
+// and whether it books the game by itself once every place is taken.
+type bookingCan struct{ book, cancel, auto bool }
 
-func (h *Handler) bookingCan(g games.Game, viewer string, w games.Window) bookingCan {
-	return bookingCan{book: h.canBook(g, viewer, w), cancel: h.canCancel(g, viewer, w)}
+// bookingCan reads it; on is whether the owner left the app's own booking
+// on (games.AutoBooking), grp the game's group with its members.
+func (h *Handler) bookingCan(g games.Game, grp groups.Group, viewer string, w games.Window, on bool) bookingCan {
+	auto := on && h.autoKind(g) && slices.ContainsFunc(grp.List, func(m groups.Member) bool { return m.Email == h.Owner })
+	return bookingCan{book: h.canBook(g, viewer, w), cancel: h.canCancel(g, viewer, w), auto: auto}
+}
+
+// autoOn is whether the app books by itself, false when that cannot be read.
+func (h *Handler) autoOn(ctx context.Context) bool {
+	on, err := h.Games.AutoBooking(ctx)
+	if err != nil {
+		h.Log.ErrorContext(ctx, "reading the auto-booking switch", "error", err)
+	}
+	return on && err == nil
 }
 
 // bookable is the game when email may have the app book it, or a problem

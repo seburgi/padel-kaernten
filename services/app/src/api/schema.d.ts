@@ -719,6 +719,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/booking/auto": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Whether the app books games at Padel Ten by itself
+     * @description Only the owner; anyone else gets 403 with type not-owner. On until the owner switches it off.
+     */
+    get: operations["getAutoBooking"];
+    /**
+     * Switch the app's own booking on or off
+     * @description Only the owner. Off, the app books nothing by itself, also not the games he plays in; whoever proposed a game books it as before. Saying the same twice changes nothing.
+     */
+    put: operations["setAutoBooking"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/games/{gameId}/players/me": {
     parameters: {
       query?: never;
@@ -1322,6 +1346,8 @@ export interface components {
       canBook?: boolean;
       /** @description True for the owner alone, on a booked game they booked at a venue the app books at with their login, before its day is over, when that login is set up: the app may look up, and later cancel, the reservation there. Absent otherwise. */
       canCancel?: boolean;
+      /** @description True when the app books this proposed game by itself at the venue, with the owner's login and credit, once every place is taken: at a venue it books at, in a group the owner is in, whether he plays or not, with the app's own booking switched on. Absent otherwise. */
+      autoBook?: boolean;
     };
     /** @description The game's last move, absent when it never moved; where and when it was before. */
     GameMoved: {
@@ -1335,6 +1361,10 @@ export interface components {
       minutes: number;
       venueName: string;
       court: string;
+    };
+    AutoBooking: {
+      /** @description Whether the app books games by itself. */
+      on: boolean;
     };
     Konto: {
       /** @description Everyone who shares a group with the caller, by name: whom a payment may go to, also ahead of any game. */
@@ -2524,6 +2554,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["BookingCredit"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  getAutoBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The switch. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AutoBooking"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  setAutoBooking: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID the client mints; a retry sends it again (standards/api/idempotency.md). */
+        "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AutoBooking"];
+      };
+    };
+    responses: {
+      /** @description The switch as it is now. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AutoBooking"];
         };
       };
       default: components["responses"]["Problem"];

@@ -1,8 +1,9 @@
 package transport
 
 // The app booking at Padel Ten by itself (Seb, 2026-12-03; docs/design/
-// booking-sites.md, "Booking by itself"): once a game the owner is in at a
-// venue the app books at has all its places taken, the app books it with
+// booking-sites.md, "Booking by itself"): once a game in a group the owner
+// is in, at a venue the app books at, has all its places taken, whether he
+// plays or not, the app books it with
 // the owner's login, paid from his Spielguthaben, and marks it booked by
 // him. Never less than Ahead before the game, never another court or time:
 // when it cannot, it tells the owner why and leaves the booking to him.
@@ -50,12 +51,12 @@ var autoKey = uuid.MustParse("6b0f3f7e-2a59-4d0e-9a51-7f1c0c5b8a3d")
 var autoMu sync.Mutex
 
 // wantsAuto is whether the app is to book g by itself: proposed, every
-// place taken by someone in, the owner among them, at a venue the app books
-// at, with the login set up, not over. Whether it is still far enough ahead
-// is asked apart (inTime).
-func (h *Handler) wantsAuto(g games.Game) bool {
-	if h.Booking == nil || h.Owner == "" || g.State != games.Proposed || !plays(g, h.Owner) ||
-		!sites.Bookable(g.VenueID) || g.Day < h.Games.Window().Today {
+// place taken by someone in, at a venue the app books at, with the login
+// set up, not over, in a group the owner is in, whether he plays or not
+// (Seb, 2026-12-03), and the owner has not switched it off. Whether it is
+// still far enough ahead is asked apart (inTime).
+func (h *Handler) wantsAuto(ctx context.Context, g games.Game) bool {
+	if !h.autoKind(g) {
 		return false
 	}
 	in := 0
@@ -64,14 +65,34 @@ func (h *Handler) wantsAuto(g games.Game) bool {
 			in++
 		}
 	}
-	return in >= g.Players
+	if in < g.Players {
+		return false
+	}
+	on, err := h.Games.AutoBooking(ctx)
+	if err != nil {
+		h.Log.ErrorContext(ctx, "auto-book: reading the switch", "error", err)
+		return false
+	}
+	member, err := h.Games.Member(ctx, g.GroupID, h.Owner)
+	if err != nil {
+		h.Log.ErrorContext(ctx, "auto-book: reading the group", "error", err, "game", g.ID)
+		return false
+	}
+	return on && member
+}
+
+// autoKind is whether g is a game the app could book by itself at all:
+// proposed, not over, at a venue it books at, with the login set up.
+func (h *Handler) autoKind(g games.Game) bool {
+	return h.Booking != nil && h.Owner != "" && g.State == games.Proposed &&
+		sites.Bookable(g.VenueID) && g.Day >= h.Games.Window().Today
 }
 
 // autoBook starts the app's own booking when e fills a game it is to book
 // (wantsAuto), and says whether it did. Too close to the game, it tells the
 // owner instead. It never fails the write that caused it.
 func (h *Handler) autoBook(ctx context.Context, e games.Event) bool {
-	if e.Kind != games.EventFull && e.Kind != games.EventMovedUp || !h.wantsAuto(e.Game) {
+	if e.Kind != games.EventFull && e.Kind != games.EventMovedUp || !h.wantsAuto(ctx, e.Game) {
 		return false
 	}
 	g := e.Game
@@ -79,7 +100,7 @@ func (h *Handler) autoBook(ctx context.Context, e games.Event) bool {
 	name := fmt.Sprintf("book-%d-%s-%s", g.ID, e.Kind, hex.EncodeToString(sum[:8]))
 	if !h.inTime(g) {
 		h.Log.InfoContext(ctx, "auto-book: too late", "game", g.ID)
-		h.tellOwner(ctx, "late-"+name, g, "Nicht automatisch gebucht: "+whenText(g.Day, g.Start),
+		h.tellFailure(ctx, "late-"+name, g, "Nicht automatisch gebucht: "+whenText(g.Day, g.Start),
 			fmt.Sprintf("Ihr seid %s in %s, aber weniger als 24 Stunden vorher bucht die App nicht selbst. Buch bitte direkt bei %s.",
 				countWord(g.Players), g.VenueName, g.VenueName))
 		return false
@@ -91,7 +112,7 @@ func (h *Handler) autoBook(ctx context.Context, e games.Event) bool {
 	}
 	if err := h.Tasks.Task(ctx, name, BookPath, job); err != nil {
 		h.Log.ErrorContext(ctx, "auto-book: enqueue", "error", err, "game", g.ID)
-		h.tellOwner(ctx, "failed-"+name, g, "Nicht automatisch gebucht: "+whenText(g.Day, g.Start),
+		h.tellFailure(ctx, "failed-"+name, g, "Nicht automatisch gebucht: "+whenText(g.Day, g.Start),
 			fmt.Sprintf("Ihr seid %s in %s, aber die App konnte die Buchung nicht starten. Buch bitte selbst.",
 				countWord(g.Players), g.VenueName))
 		return false
@@ -126,7 +147,7 @@ func (h *Handler) runAutoBook(ctx context.Context, job bookJob) {
 		h.Log.ErrorContext(ctx, "auto-book: reading the game", "error", err, "game", job.Game)
 		return
 	}
-	if !h.wantsAuto(g) || !h.inTime(g) {
+	if !h.wantsAuto(ctx, g) || !h.inTime(g) {
 		// Someone said no, it was booked or changed meanwhile.
 		h.Log.InfoContext(ctx, "auto-book: no longer", "game", g.ID, "state", g.State)
 		return
@@ -136,13 +157,13 @@ func (h *Handler) runAutoBook(ctx context.Context, job bookJob) {
 	done, err := h.Booking.Site.BookETennis(ctx, g.VenueID, g.Court, g.Day, g.Start, g.Minutes, h.Booking.Login)
 	if err != nil {
 		h.Log.WarnContext(ctx, "auto-book failed", "game", g.ID, "error", err)
-		h.tellOwner(ctx, "failed-"+tag, g, "Nicht automatisch gebucht: "+when, autoFailure(g, err))
+		h.tellFailure(ctx, "failed-"+tag, g, "Nicht automatisch gebucht: "+when, autoFailure(g, err))
 		return
 	}
 	h.Log.InfoContext(ctx, "booked at the venue by itself", "game", g.ID, "venue", g.VenueID, "said", done.Message)
 	h.sawCredit(ctx, g, done)
 	key := uuid.NewSHA1(autoKey, []byte(strconv.FormatInt(g.ID, 10)+"/"+job.Key)).String()
-	if _, err := h.Games.Book(ctx, h.Owner, key, g.ID); err != nil {
+	if _, err := h.Games.BookWithLogin(ctx, h.Owner, key, g.ID); err != nil {
 		h.Log.ErrorContext(ctx, "booked at the venue by itself but not marked booked", "game", g.ID, "error", err)
 		h.tellOwner(ctx, "booked-"+tag, g, "Gebucht, aber nicht eingetragen: "+when,
 			fmt.Sprintf("Die App hat %s in %s gebucht, konnte das Spiel aber nicht als gebucht eintragen.", g.Court, g.VenueName))
@@ -153,7 +174,7 @@ func (h *Handler) runAutoBook(ctx context.Context, job bookJob) {
 		left = " Guthaben danach: " + euroText(*done.Credit-*g.PriceCents) + "."
 	}
 	h.tellOwner(ctx, "booked-"+tag, g, "Automatisch gebucht: "+when,
-		fmt.Sprintf("%s, %s. Bezahlt mit deinem Spielguthaben; die anderen geben dir ihren Anteil.%s", g.VenueName, g.Court, left))
+		fmt.Sprintf("%s, %s. Bezahlt mit deinem Spielguthaben; die Anteile kommen nach dem Spiel auf die Konten.%s", g.VenueName, g.Court, left))
 }
 
 // autoFailure is why the app could not book g, for the owner.
@@ -168,12 +189,27 @@ func autoFailure(g games.Game, err error) string {
 	return fmt.Sprintf("%s hat nicht geantwortet wie erwartet. Buch bitte selbst.", g.VenueName)
 }
 
+// tellFailure pushes why the app did not book g to the owner and, for a
+// game he does not play in, to whoever proposed it too, who would wait for
+// the booking otherwise.
+func (h *Handler) tellFailure(ctx context.Context, name string, g games.Game, title, body string) {
+	to := []string{h.Owner}
+	if !plays(g, h.Owner) && g.ProposedBy != h.Owner {
+		to = append(to, g.ProposedBy)
+	}
+	h.tell(ctx, name, g, to, title, body)
+}
+
 // tellOwner pushes a message about g to the owner alone, through the queue.
 func (h *Handler) tellOwner(ctx context.Context, name string, g games.Game, title, body string) {
+	h.tell(ctx, name, g, []string{h.Owner}, title, body)
+}
+
+func (h *Handler) tell(ctx context.Context, name string, g games.Game, to []string, title, body string) {
 	if h.Queue == nil {
 		return
 	}
-	m := notify.Message{To: []string{h.Owner}, Title: title, Body: body, Kind: notify.KindGame,
+	m := notify.Message{To: to, Title: title, Body: body, Kind: notify.KindGame,
 		URL: fmt.Sprintf("/games/%d", g.ID), Tag: fmt.Sprintf("game-%d", g.ID)}
 	sum := sha256.Sum256([]byte(name))
 	if err := h.Queue.Enqueue(ctx, "owner-"+hex.EncodeToString(sum[:12]), m); err != nil {

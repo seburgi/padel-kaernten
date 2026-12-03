@@ -201,25 +201,38 @@ anyone else's.
     that fails after the site cancelled, the log says `cancelled at the
     venue but not set back`. Never within 24 hours (409 `too-late`).
 - **Booking by itself** (Seb, 2026-12-03: "bei Spielen wo ich dabei bin
-  automatisch die Buchung übernehmen, wenn 4 Spieler beisammen sind";
-  `transport/autobook.go`). When an answer fills a game (event `full`, or
-  `moved-up`) that is proposed, at a venue the app books at, with every
-  place taken by someone in and the owner among them (`wantsAuto`), the
-  API puts a task on the queue padel-notify that comes back to `POST
+  automatisch die Buchung übernehmen, wenn 4 Spieler beisammen sind", and
+  the same day, with the Konto: "Alle in einer Gruppe in der auch ich
+  dabei bin"; `transport/autobook.go`). When an answer fills a game (event
+  `full`, or `moved-up`) that is proposed, at a venue the app books at,
+  with every place taken by someone in, in a group the owner is a member
+  of, whether he plays or not, and the switch on (`wantsAuto`), the API
+  puts a task on the queue padel-notify that comes back to `POST
   /tasks/book` (only the API's own account, as `/tasks/notify`): a queue
   because Cloud Run takes the CPU away once the answer is out, and a
   booking takes seconds. The task reads the game again, books it as
-  "Jetzt buchen" does and marks it booked by the owner (`games.Book`,
-  `booked_by`, migration 0015), so the shares go to him. Whoever proposed
-  it hears "Die App bucht jetzt selbst, du musst nichts tun" instead of
-  "Jetzt buchen"; the others hear "Gebucht" as usual; the owner hears
-  "Automatisch gebucht" or "Nicht automatisch gebucht" with why (court
-  gone, Padel Ten's own words, no answer). Within 24 hours of the game it
-  books nothing and tells the owner to book himself. It never tries
-  another court or time. The task always answers 204 once it ran, so the
-  queue never books twice; a second task finds the game booked. Games
-  that were full before this existed are left until something fills them
-  again.
+  "Jetzt buchen" does and marks it booked by the owner
+  (`games.BookWithLogin`, which needs him in the group, not in the game;
+  `booked_by`, migration 0015), so the shares go to his Konto
+  (`konto.md`). Before it fills, the game carries `autoBook` and whoever
+  proposed it reads that the app books it; "Gebucht" by hand still works
+  and the app then leaves it. When it fills, whoever proposed it hears
+  "Die App bucht jetzt selbst, du musst nichts tun" instead of "Jetzt
+  buchen"; the others hear "Gebucht" as usual; the owner hears
+  "Automatisch gebucht" (with the credit left) or "Nicht automatisch
+  gebucht" with why (court gone, Padel Ten's own words such as too little
+  credit, no answer), and so does whoever proposed it when the owner does
+  not play. Within 24 hours of the game it books nothing and says to book
+  directly. It never tries another court or time. The task always answers
+  204 once it ran, so the queue never books twice; a second task finds the
+  game booked. Games that were full before this existed are left until
+  something fills them again.
+- **The switch** (`auto_booking`, migration 0018; `GET`/`PUT
+  /api/v1/booking/auto`, the owner alone): on until the owner turns it off
+  on Mehr ("Automatisch buchen"). Off, the app books nothing by itself,
+  not even his own games; booking by hand from the app stays. No limits
+  on debt, credit or open bookings (Seb, 2026-12-03: "Wenn es sich
+  ausgeht geht es sich aus").
 - **Cancelling along** (Seb, 2026-12-03; `transport/release.go`): when
   whoever proposed a game booked with the owner's login (by hand or by
   the app: booked, `bookedBy` the owner, at a venue the app books at)

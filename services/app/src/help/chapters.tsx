@@ -236,7 +236,9 @@ export const CHAPTERS: Chapter[] = [
           Wer vorgeschlagen hat, bucht: {b("Zur Buchung")} öffnet die Seite der Anlage, danach sagt{" "}
           {b("Gebucht")} allen Bescheid. Schickt die Anlage einen Zugangscode für die Tür, wie Padel
           Ten, trägst du ihn dabei oder später ein, und alle, die mitspielen, sehen ihn im Spiel.{" "}
-          {b("Spiel absagen")} kann auch nur, wer vorgeschlagen hat.
+          {b("Spiel absagen")} kann auch nur, wer vorgeschlagen hat. Bei Padel Ten bucht die App in
+          Gruppen, in denen Seb dabei ist, selbst, sobald alle zugesagt haben: mit Sebs Zugang, mehr
+          als 24 Stunden vorher. Das steht dann im Spiel unter {b("Buchen")}.
         </p>
         <p>
           Kommt etwas dazwischen, tippt, wer vorgeschlagen hat, oben auf {b("Ändern")}.{" "}
