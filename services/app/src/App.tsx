@@ -19,6 +19,8 @@ import { Courts } from "./courts/Courts";
 import { AskGroup } from "./games/AskGroup";
 import { BestFits } from "./games/BestFits";
 import { Credit } from "./games/Credit";
+import { KontoPage } from "./games/Konto";
+import { kontoNote, useKonto } from "./games/konto";
 import { Fits } from "./games/Fits";
 import { Game } from "./games/Game";
 import { Upcoming } from "./games/Upcoming";
@@ -57,6 +59,7 @@ export function App() {
     retry: false,
   });
   const canInvite = me.data?.canInvite ?? false;
+  const konto = useKonto(path === "/more");
   const { unread, markRead } = useReleaseNotes();
   // Someone new sees the welcome once, whatever they opened, and then what
   // they opened (docs/design/help.md). The Hilfe and their notes stay open.
@@ -205,11 +208,13 @@ export function App() {
                 unread={unread.length}
                 canInvite={canInvite}
                 name={me.data?.name}
+                konto={kontoNote(konto.data?.balances)}
                 credit={<Credit owner={canInvite} />}
                 venues={<MyVenues />}
               />
             }
           />
+          <Route path="/konto" element={<KontoPage />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/whats-new" element={<WhatsNew />} />

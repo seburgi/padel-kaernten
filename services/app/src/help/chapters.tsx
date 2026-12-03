@@ -248,11 +248,15 @@ export const CHAPTERS: Chapter[] = [
           dazuschreiben.
         </p>
         <p>
-          Nach dem Spiel gibt jeder seinen Anteil an die Person, die gebucht und bezahlt hat, und
-          tippt im Spiel oder auf Spielen unter {b("Bezahlen")} auf {b("Ich habe bezahlt")}. Im
-          Spiel steht, wer schon bezahlt hat und wer noch offen ist. Wer gebucht hat, kann Leute mit{" "}
-          {b("Erhalten")} selbst abhaken. Wer am Morgen danach noch offen ist, bekommt eine
-          Erinnerung.
+          Nach dem Spiel kommt dein Anteil auf dein {b("Konto")} (unter {b("Mehr")}): Dort steht,
+          wem du wie viel schuldest und wer dir etwas schuldet, über alle Gruppen. Überweist du
+          jemandem Geld, trägst du es mit {b("Überwiesen")} ein; mehr als die Schulden, oder eine
+          Vorauszahlung vor dem ersten Spiel, steht als Guthaben da. Kommt eine Überweisung nicht
+          an, tippt die andere Person auf {b("Nicht angekommen")}. Im Spiel stehen nach dem Ende die
+          Anteile: Alle, die dabei waren, können sie ändern und mit {b("Ausgabe eintragen")} etwa
+          Getränke dazuschreiben. Wer weniger als 24 Stunden vorher absagt und keinen Ersatz hat,
+          zahlt seinen Anteil trotzdem. Ältere Spiele laufen noch über {b("Bezahlen")} und{" "}
+          {b("Ich habe bezahlt")}.
         </p>
         <p>
           Bei {b("Alle")} steht unter Spielen ganz oben {b("Wartet auf dich")}: Spiele, auf die du

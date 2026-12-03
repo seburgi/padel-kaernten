@@ -518,7 +518,18 @@ func gameOut(g games.Game, grp groups.Group, venues []games.Venue, w games.Windo
 			paid := true
 			gp.Paid = &paid
 		}
+		if p.LateOut {
+			late := true
+			gp.LateOut = &late
+		}
 		out.Lineup = append(out.Lineup, gp)
+	}
+	if g.Konto {
+		out.Konto = &g.Konto
+	}
+	if g.Over(w) {
+		over := true
+		out.Over = &over
 	}
 	if g.PayDue(w) {
 		due := true

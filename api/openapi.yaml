@@ -891,6 +891,156 @@ paths:
                 $ref: "#/components/schemas/Game"
         default:
           $ref: "#/components/responses/Problem"
+  /api/v1/konto:
+    get:
+      operationId: getKonto
+      summary: The signed-in person's account with everyone they owe or who owes them
+      description: >-
+        Shares of the games they played go on it once a game is over (to
+        whoever booked it), expenses when someone enters them, payments
+        when the payer or the receiver enters them (docs/design/konto.md).
+        The newest 200 movements; changes to a share or part show in its
+        amount, not as rows of their own.
+      responses:
+        "200":
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Konto"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/konto/payments:
+    post:
+      operationId: addPayment
+      summary: Say money went to someone, or came from someone
+      description: >-
+        Exactly one of to (the signed-in person paid them) and from (they
+        paid the signed-in person). It counts at once; the receiver may
+        reject one they did not enter. 400 invalid for an amount not between
+        1 cent and 1000 €, or oneself.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPayment"
+      responses:
+        "201":
+          description: The payment, as the signed-in person sees it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KontoEntry"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/konto/payments/{entryId}/reject:
+    parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      operationId: rejectPayment
+      summary: Say a payment never came
+      description: >-
+        Only whoever it went to, and only for one the payer entered; 403
+        not-creditor otherwise, 404 no-entry when the signed-in person is
+        not in it. It counts no more; saying it again changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The payment, rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KontoEntry"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/games/{gameId}/konto:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+    get:
+      operationId: getGameKonto
+      summary: A game's shares and expenses, with their amounts now
+      description: >-
+        For those who took part (in it, booked or proposed it, or out too
+        late); 403 not-taking-part for anyone else and for games from
+        before the accounts. Shares appear once the game is over.
+      responses:
+        "200":
+          description: The game's lines.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameKonto"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/games/{gameId}/konto/{entryId}:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    put:
+      operationId: changeGameLine
+      summary: Set a share or an expense part of the game to another amount
+      description: >-
+        Anyone who took part (Seb, 2026-12-03). Kept as a change of its own,
+        so the line shows who changed it; 0 takes it off. 404 no-entry for a
+        line not of this game.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LineChange"
+      responses:
+        "200":
+          description: The game's lines after.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameKonto"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/v1/games/{gameId}/expenses:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+    post:
+      operationId: addExpense
+      summary: Enter what someone paid for others after the game, e.g. a round of drinks
+      description: >-
+        Anyone who took part, for those who took part. Each part goes on
+        that person's account with the payer (the signed-in person unless
+        payer says otherwise), who has no part of their own.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewExpense"
+      responses:
+        "201":
+          description: The game's lines after.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameKonto"
+        default:
+          $ref: "#/components/responses/Problem"
   /api/v1/push:
     get:
       operationId: getPush
@@ -1613,6 +1763,11 @@ components:
           description: >-
             True when they said they paid their share, or whoever proposed the
             game said so for them; absent or false otherwise.
+        lateOut:
+          type: boolean
+          description: >-
+            Out, but said no within 24 hours of the booked game with nobody
+            to take the place, so they pay their share; absent otherwise.
     Game:
       type: object
       required: [id, groupId, groupName, venueId, venueName, court, day, start, minutes, players, state, proposedBy, lineup]
@@ -1685,6 +1840,15 @@ components:
         cancelNote:
           type: string
           description: Why it was cancelled, when whoever proposed it said.
+        over:
+          type: boolean
+          description: True once the game has ended, in Vienna; absent before.
+        konto:
+          type: boolean
+          description: >-
+            True when the game's shares go on the accounts once it is over
+            (games/{id}/konto) instead of asking who paid; false for games
+            from before the accounts.
         payDue:
           type: boolean
           description: >-
@@ -1727,6 +1891,173 @@ components:
           type: string
         court:
           type: string
+    Konto:
+      type: object
+      required: [balances, entries, people]
+      properties:
+        people:
+          type: array
+          description: >-
+            Everyone who shares a group with the caller, by name: whom a
+            payment may go to, also ahead of any game.
+          items:
+            $ref: "#/components/schemas/Person"
+        balances:
+          type: array
+          description: One per person with any movement, largest first.
+          items:
+            $ref: "#/components/schemas/Balance"
+        entries:
+          type: array
+          description: Newest first.
+          items:
+            $ref: "#/components/schemas/KontoEntry"
+    Balance:
+      type: object
+      required: [person, amount]
+      properties:
+        person:
+          $ref: "#/components/schemas/Person"
+        amount:
+          description: What they owe the signed-in person; negative is what the signed-in person owes them.
+          $ref: "#/components/schemas/Money"
+    KontoEntry:
+      type: object
+      required: [id, kind, other, amount, by, at, rejected, canReject]
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          description: share, expense, payment or rejected; clients tolerate others.
+        other:
+          $ref: "#/components/schemas/Person"
+        amount:
+          description: >-
+            What it does to the signed-in person's balance with other, with
+            any changes: positive in their favour, negative against.
+          $ref: "#/components/schemas/Money"
+        gameId:
+          type: integer
+          format: int64
+        day:
+          type: string
+          format: date
+        start:
+          type: integer
+        venueName:
+          type: string
+        note:
+          type: string
+        by:
+          $ref: "#/components/schemas/Person"
+        at:
+          type: string
+          format: date-time
+        rejected:
+          type: boolean
+          description: A payment whoever it went to said never came; it counts no more.
+        canReject:
+          type: boolean
+          description: A payment to the signed-in person that the payer entered and that still counts.
+    NewPayment:
+      type: object
+      required: [amount]
+      properties:
+        to:
+          type: string
+        from:
+          type: string
+        amount:
+          type: integer
+          description: Cents, 1 to 100000.
+        note:
+          type: string
+    GameKonto:
+      type: object
+      required: [lines, expenses, people]
+      properties:
+        lines:
+          type: array
+          description: The shares first, then each expense's parts.
+          items:
+            $ref: "#/components/schemas/KontoLine"
+        expenses:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExpenseInfo"
+        people:
+          type: array
+          description: Who took part, who may be in an expense.
+          items:
+            $ref: "#/components/schemas/Person"
+    KontoLine:
+      type: object
+      required: [id, kind, debtor, creditor, amount, changed]
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          description: share or expense.
+        debtor:
+          $ref: "#/components/schemas/Person"
+        creditor:
+          $ref: "#/components/schemas/Person"
+        amount:
+          description: The amount now, with every change.
+          $ref: "#/components/schemas/Money"
+        changed:
+          type: boolean
+          description: Someone changed it from what it was.
+        expenseId:
+          type: integer
+          format: int64
+    ExpenseInfo:
+      type: object
+      required: [id, payer, note, by, at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        payer:
+          $ref: "#/components/schemas/Person"
+        note:
+          type: string
+        by:
+          $ref: "#/components/schemas/Person"
+        at:
+          type: string
+          format: date-time
+    NewExpense:
+      type: object
+      required: [note, parts]
+      properties:
+        payer:
+          type: string
+          description: Who paid; the signed-in person when absent.
+        note:
+          type: string
+        parts:
+          type: array
+          items:
+            type: object
+            required: [email, amount]
+            properties:
+              email:
+                type: string
+              amount:
+                type: integer
+                description: Cents, 1 to 100000.
+    LineChange:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          type: integer
+          description: Cents, 0 to 100000.
     BookingCredit:
       type: object
       required: [venueName, credit, before, seenAt]

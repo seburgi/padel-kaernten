@@ -105,7 +105,7 @@
   the daily cap does the rest.
 - **Kinds** (`notify.Kinds`, Seb 2026-11-04): `game` (proposed, full,
   moved up, booked, code, cancelled, moved, court changed, taken out,
-  declined), `before`, `pay` (the reminder to pay one's share, and
+  declined, and the Konto's payments, rejections and expenses, `konto.md`), `before`, `pay` (the reminder to pay one's share, and
   whoever booked hearing "Anna hat bezahlt" with who is still open, when
   someone says it themselves; Seb 2026-12-01), `stale`, `taken`, `fits`,
   `missing` and `remind`. Each person turns kinds off on the page Mitteilungen, for all

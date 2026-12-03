@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -219,6 +220,15 @@ func gameMessage(e games.Event, grp groups.Group, auto bool) (notify.Message, bo
 		} else {
 			m.Body += " Damit haben alle bezahlt."
 		}
+	case games.EventExpense:
+		for _, p := range append([]string{g.BookedBy}, lineup(g, games.In)...) {
+			if games.TakesPart(g, p) && !slices.Contains(to, p) {
+				to = append(to, p)
+			}
+		}
+		m.URL = "/konto"
+		m.Title = "Ausgabe: " + when
+		m.Body = fmt.Sprintf("%s hat eine Ausgabe zum Spiel in %s eingetragen. Sie steht auf deinem Konto.", who(e.Who), g.VenueName)
 	case games.EventDeclined:
 		to = []string{g.ProposedBy}
 		m.Title = "Kann nicht: " + when

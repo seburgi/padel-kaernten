@@ -183,6 +183,10 @@
   (Spiel verschieben, the move sheet); everyone else is told the
   proposer may have booked it and to ask. It never says someone else
   took it. The hourly run tells the proposer once by push (`notify.md`).
+- **Konto** (`konto.md`, Seb, 2026-12-03): games from then on
+  (`games.konto`) put their shares on running accounts instead of asking
+  each player to pay; `Game.Over` says the end has passed. Bezahlen
+  below is only for the games from before.
 - **Bezahlen** (Seb, 2026-12-01: "nach einem Spiel bestätigen, dass sie
   ihren Teil bezahlt haben"; `pay.go`, migration 0013): whoever booked a
   game (whoever proposed it, unless the app booked it for Seb:

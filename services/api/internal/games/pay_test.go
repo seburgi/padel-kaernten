@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/seburgi/padel-kaernten/services/api/internal/games"
 )
 
@@ -26,6 +28,7 @@ func TestPaid(t *testing.T) {
 	var got []string
 	s.Changed = func(_ context.Context, e games.Event) { got = append(got, e.Kind+" "+e.Who) }
 	g := propose(t, s, group)
+	oldGame(t, pool, g.ID)
 	for _, who := range []string{bert, carla, emil, dora} {
 		if _, err := s.Answer(ctx, who, key(), g.ID, games.In); err != nil {
 			t.Fatal(err)
@@ -116,11 +119,12 @@ func TestPaid(t *testing.T) {
 // at Padel Ten with his login on every game he is in): they are paid, and
 // whoever proposed owes like the others.
 func TestBook(t *testing.T) {
-	s, _, group := setup(t)
+	s, pool, group := setup(t)
 	ctx := t.Context()
 	var got []string
 	s.Changed = func(_ context.Context, e games.Event) { got = append(got, e.Kind+" "+e.Who) }
 	g := propose(t, s, group)
+	oldGame(t, pool, g.ID)
 	for _, who := range []string{bert, carla, emil} {
 		if _, err := s.Answer(ctx, who, key(), g.ID, games.In); err != nil {
 			t.Fatal(err)
@@ -192,5 +196,14 @@ func TestBook(t *testing.T) {
 	mine, err := s.Book(ctx, anna, key(), g2.ID)
 	if err != nil || mine.BookedBy != anna {
 		t.Errorf("anna books: %+v %v", mine, err)
+	}
+}
+
+// oldGame makes id a game from before the accounts, which asks who paid
+// (docs/design/konto.md: new games go on the accounts instead).
+func oldGame(t *testing.T, pool *pgxpool.Pool, id int64) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `UPDATE games SET pay = true, konto = false WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
 	}
 }

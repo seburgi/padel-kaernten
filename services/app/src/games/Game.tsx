@@ -30,6 +30,7 @@ import { TakenNote } from "./Taken";
 import { ChangeSheets, MovedNote, type Step } from "./Change";
 import { PageHead } from "../PageHead";
 import { PaySection } from "./Pay";
+import { GameKontoSection } from "./GameKonto";
 import { BookingSheet, CancelSheet } from "./Booking";
 
 const STATE: Record<string, string> = {
@@ -173,8 +174,10 @@ export function Game({ notify }: { notify?: ReactNode }) {
   const email = me.data?.email ?? "";
   const mine = g.lineup.find((p) => p.email === email)?.state;
   const proposer = g.proposedBy.email === email;
-  // Over and waiting for paying: nothing to answer or change any more.
-  const open = g.state !== "cancelled" && !g.payDue;
+  // Over (waiting for paying, or played on the accounts): nothing to
+  // answer or change any more.
+  const played = g.state === "booked" && Boolean(g.konto) && Boolean(g.over);
+  const open = g.state !== "cancelled" && !g.payDue && !played;
   const ins = playing(g);
   const asked = g.lineup.filter((p) => p.state === "asked");
   const res = reserves(g);
@@ -189,15 +192,17 @@ export function Game({ notify }: { notify?: ReactNode }) {
     ? unpaid.length === 0
       ? "Gespielt · alle haben bezahlt"
       : `Gespielt · noch offen: ${names(unpaid)}`
-    : g.state === "booked"
-      ? "Gebucht"
-      : g.state === "cancelled"
-        ? "Abgesagt"
-        : asked.length > 0
-          ? `Warten auf ${names(asked)}`
-          : full
-            ? `Ihr seid ${countWord(g.players)}. ${booker} jetzt.`
-            : `Noch ${g.players - ins.length} gesucht`;
+    : played
+      ? "Gespielt"
+      : g.state === "booked"
+        ? "Gebucht"
+        : g.state === "cancelled"
+          ? "Abgesagt"
+          : asked.length > 0
+            ? `Warten auf ${names(asked)}`
+            : full
+              ? `Ihr seid ${countWord(g.players)}. ${booker} jetzt.`
+              : `Noch ${g.players - ins.length} gesucht`;
   const steps = [
     { label: "Vorgeschlagen", done: true, note: `von ${proposer ? "dir" : shown(g.proposedBy)}` },
     {
@@ -264,7 +269,8 @@ export function Game({ notify }: { notify?: ReactNode }) {
         )}
       </div>
       <PaySection g={g} email={email} />
-      {!g.payDue && (
+      <GameKontoSection g={g} email={email} over={played} />
+      {!g.payDue && !played && (
         <CodeCard
           g={g}
           proposer={proposer}

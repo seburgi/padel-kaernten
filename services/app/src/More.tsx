@@ -21,24 +21,29 @@ export const MORE = [
   "/invites",
   "/profile",
   "/notifications",
+  "/konto",
 ];
 
 export function More({
   unread,
   canInvite,
   name,
+  konto,
   credit,
   venues,
 }: {
   unread: number;
   canInvite: boolean;
   name?: string;
+  /** What one owes or is owed in all, beside Konto (games/konto.ts). */
+  konto?: string;
   /** Seb's Spielguthaben at Padel Ten, under the pages (games/Credit.tsx). */
   credit?: ReactNode;
   venues?: ReactNode;
 }) {
   const rows: { to: string; label: string; icon: IconName; note?: string }[] = [
     { to: "/profile", label: "Dein Name", icon: "pencil", note: name || undefined },
+    { to: "/konto", label: "Konto", icon: "list", note: konto },
     { to: "/notifications", label: "Mitteilungen", icon: "chat" },
     {
       to: "/whats-new",

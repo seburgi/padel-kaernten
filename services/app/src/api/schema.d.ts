@@ -760,6 +760,135 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/konto": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The signed-in person's account with everyone they owe or who owes them
+     * @description Shares of the games they played go on it once a game is over (to whoever booked it), expenses when someone enters them, payments when the payer or the receiver enters them (docs/design/konto.md). The newest 200 movements; changes to a share or part show in its amount, not as rows of their own.
+     */
+    get: operations["getKonto"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/konto/payments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say money went to someone, or came from someone
+     * @description Exactly one of to (the signed-in person paid them) and from (they paid the signed-in person). It counts at once; the receiver may reject one they did not enter. 400 invalid for an amount not between 1 cent and 1000 €, or oneself.
+     */
+    post: operations["addPayment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/konto/payments/{entryId}/reject": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entryId: number;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say a payment never came
+     * @description Only whoever it went to, and only for one the payer entered; 403 not-creditor otherwise, 404 no-entry when the signed-in person is not in it. It counts no more; saying it again changes nothing.
+     */
+    post: operations["rejectPayment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/games/{gameId}/konto": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    /**
+     * A game's shares and expenses, with their amounts now
+     * @description For those who took part (in it, booked or proposed it, or out too late); 403 not-taking-part for anyone else and for games from before the accounts. Shares appear once the game is over.
+     */
+    get: operations["getGameKonto"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/games/{gameId}/konto/{entryId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+        entryId: number;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set a share or an expense part of the game to another amount
+     * @description Anyone who took part (Seb, 2026-12-03). Kept as a change of its own, so the line shows who changed it; 0 takes it off. 404 no-entry for a line not of this game.
+     */
+    put: operations["changeGameLine"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/games/{gameId}/expenses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Enter what someone paid for others after the game, e.g. a round of drinks
+     * @description Anyone who took part, for those who took part. Each part goes on that person's account with the payer (the signed-in person unless payer says otherwise), who has no part of their own.
+     */
+    post: operations["addExpense"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/push": {
     parameters: {
       query?: never;
@@ -1147,6 +1276,8 @@ export interface components {
       state: string;
       /** @description True when they said they paid their share, or whoever proposed the game said so for them; absent or false otherwise. */
       paid?: boolean;
+      /** @description Out, but said no within 24 hours of the booked game with nobody to take the place, so they pay their share; absent otherwise. */
+      lateOut?: boolean;
     };
     Game: {
       /** Format: int64 */
@@ -1181,6 +1312,10 @@ export interface components {
       change?: components["schemas"]["GameMoved"];
       /** @description Why it was cancelled, when whoever proposed it said. */
       cancelNote?: string;
+      /** @description True once the game has ended, in Vienna; absent before. */
+      over?: boolean;
+      /** @description True when the game's shares go on the accounts once it is over (games/{id}/konto) instead of asking who paid; false for games from before the accounts. */
+      konto?: boolean;
       /** @description True when the game is booked and over and asks those in, but whoever booked it, to say they paid their share (paid on each player). Absent or false before that, and for games from before paying was asked. */
       payDue?: boolean;
       /** @description True for the owner alone, on a proposed game they proposed or are in at a venue the app books at itself with their login (Padel Ten), when that login is set up. Absent otherwise. */
@@ -1200,6 +1335,93 @@ export interface components {
       minutes: number;
       venueName: string;
       court: string;
+    };
+    Konto: {
+      /** @description Everyone who shares a group with the caller, by name: whom a payment may go to, also ahead of any game. */
+      people: components["schemas"]["Person"][];
+      /** @description One per person with any movement, largest first. */
+      balances: components["schemas"]["Balance"][];
+      /** @description Newest first. */
+      entries: components["schemas"]["KontoEntry"][];
+    };
+    Balance: {
+      person: components["schemas"]["Person"];
+      /** @description What they owe the signed-in person; negative is what the signed-in person owes them. */
+      amount: components["schemas"]["Money"];
+    };
+    KontoEntry: {
+      /** Format: int64 */
+      id: number;
+      /** @description share, expense, payment or rejected; clients tolerate others. */
+      kind: string;
+      other: components["schemas"]["Person"];
+      /** @description What it does to the signed-in person's balance with other, with any changes: positive in their favour, negative against. */
+      amount: components["schemas"]["Money"];
+      /** Format: int64 */
+      gameId?: number;
+      /** Format: date */
+      day?: string;
+      start?: number;
+      venueName?: string;
+      note?: string;
+      by: components["schemas"]["Person"];
+      /** Format: date-time */
+      at: string;
+      /** @description A payment whoever it went to said never came; it counts no more. */
+      rejected: boolean;
+      /** @description A payment to the signed-in person that the payer entered and that still counts. */
+      canReject: boolean;
+    };
+    NewPayment: {
+      to?: string;
+      from?: string;
+      /** @description Cents, 1 to 100000. */
+      amount: number;
+      note?: string;
+    };
+    GameKonto: {
+      /** @description The shares first, then each expense's parts. */
+      lines: components["schemas"]["KontoLine"][];
+      expenses: components["schemas"]["ExpenseInfo"][];
+      /** @description Who took part, who may be in an expense. */
+      people: components["schemas"]["Person"][];
+    };
+    KontoLine: {
+      /** Format: int64 */
+      id: number;
+      /** @description share or expense. */
+      kind: string;
+      debtor: components["schemas"]["Person"];
+      creditor: components["schemas"]["Person"];
+      /** @description The amount now, with every change. */
+      amount: components["schemas"]["Money"];
+      /** @description Someone changed it from what it was. */
+      changed: boolean;
+      /** Format: int64 */
+      expenseId?: number;
+    };
+    ExpenseInfo: {
+      /** Format: int64 */
+      id: number;
+      payer: components["schemas"]["Person"];
+      note: string;
+      by: components["schemas"]["Person"];
+      /** Format: date-time */
+      at: string;
+    };
+    NewExpense: {
+      /** @description Who paid; the signed-in person when absent. */
+      payer?: string;
+      note: string;
+      parts: {
+        email: string;
+        /** @description Cents, 1 to 100000. */
+        amount: number;
+      }[];
+    };
+    LineChange: {
+      /** @description Cents, 0 to 100000. */
+      amount: number;
     };
     BookingCredit: {
       venueName: string;
@@ -2362,6 +2584,165 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Game"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  getKonto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The account. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Konto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  addPayment: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID the client mints; a retry sends it again (standards/api/idempotency.md). */
+        "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewPayment"];
+      };
+    };
+    responses: {
+      /** @description The payment, as the signed-in person sees it. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KontoEntry"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  rejectPayment: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID the client mints; a retry sends it again (standards/api/idempotency.md). */
+        "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        entryId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The payment, rejected. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KontoEntry"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  getGameKonto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The game's lines. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GameKonto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  changeGameLine: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID the client mints; a retry sends it again (standards/api/idempotency.md). */
+        "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        gameId: components["parameters"]["GameId"];
+        entryId: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LineChange"];
+      };
+    };
+    responses: {
+      /** @description The game's lines after. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GameKonto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  addExpense: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID the client mints; a retry sends it again (standards/api/idempotency.md). */
+        "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        gameId: components["parameters"]["GameId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewExpense"];
+      };
+    };
+    responses: {
+      /** @description The game's lines after. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GameKonto"];
         };
       };
       default: components["responses"]["Problem"];

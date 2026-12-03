@@ -77,6 +77,9 @@ type Player struct {
 	// PaidAt is when they said they paid their share, or whoever booked
 	// said so for them; nil while it is open.
 	PaidAt *time.Time
+	// LateOut is someone out who said no within 24 hours of the booked
+	// game with nobody to take the place: they pay their share (konto.go).
+	LateOut bool
 }
 
 // Game is a proposed game and who answered.
@@ -110,6 +113,9 @@ type Game struct {
 	// Pay is whether the game asks those in to say they paid their share
 	// once it is over; games before this existed do not (pay.go).
 	Pay bool
+	// Konto is whether the game's shares go on the accounts once it is
+	// over (konto.go); games before the accounts do not.
+	Konto bool
 }
 
 // Change is where and when a game was before its last move, and the note
@@ -229,7 +235,7 @@ const columns = `g.id, g.group_id, g.venue_id, g.venue_name, g.court, to_char(g.
 	g.start_min, g.minutes, g.players, g.price_cents, g.state, g.proposed_by, g.created_at, g.booked_at,
 	coalesce(g.code, ''), g.changed_at, coalesce(g.change_note, ''), coalesce(to_char(g.before_day, 'YYYY-MM-DD'), ''),
 	coalesce(g.before_start, 0), coalesce(g.before_minutes, 0), coalesce(g.before_venue_name, ''),
-	coalesce(g.before_court, ''), coalesce(g.cancel_note, ''), g.pay, coalesce(g.booked_by, g.proposed_by)`
+	coalesce(g.before_court, ''), coalesce(g.cancel_note, ''), g.pay, coalesce(g.booked_by, g.proposed_by), g.konto`
 
 func scan(row pgx.Row) (Game, error) {
 	var g Game
@@ -237,7 +243,7 @@ func scan(row pgx.Row) (Game, error) {
 	var at *time.Time
 	err := row.Scan(&g.ID, &g.GroupID, &g.VenueID, &g.VenueName, &g.Court, &g.Day, &g.Start, &g.Minutes,
 		&g.Players, &g.PriceCents, &g.State, &g.ProposedBy, &g.CreatedAt, &g.BookedAt, &g.Code,
-		&at, &c.Note, &c.Day, &c.Start, &c.Minutes, &c.VenueName, &c.Court, &g.CancelNote, &g.Pay, &g.BookedBy)
+		&at, &c.Note, &c.Day, &c.Start, &c.Minutes, &c.VenueName, &c.Court, &g.CancelNote, &g.Pay, &g.BookedBy, &g.Konto)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Game{}, ErrNotFound
 	}
@@ -255,13 +261,13 @@ type querier interface {
 
 func lineup(ctx context.Context, q querier, g *Game) error {
 	rows, err := q.Query(ctx,
-		`SELECT email, state, answered_at, paid_at FROM game_players WHERE game_id = $1 ORDER BY answered_at, email`, g.ID)
+		`SELECT email, state, answered_at, paid_at, late_out FROM game_players WHERE game_id = $1 ORDER BY answered_at, email`, g.ID)
 	if err != nil {
 		return err
 	}
 	g.Lineup, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Player, error) {
 		var p Player
-		return p, r.Scan(&p.Email, &p.State, &p.AnsweredAt, &p.PaidAt)
+		return p, r.Scan(&p.Email, &p.State, &p.AnsweredAt, &p.PaidAt, &p.LateOut)
 	})
 	return err
 }
@@ -506,13 +512,13 @@ func (s *Service) Answer(ctx context.Context, who, key string, id int64, answer 
 		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO game_players (game_id, email, state) VALUES ($1, $2, $3)
-			ON CONFLICT (game_id, email) DO UPDATE SET state = $3, answered_at = now()`, id, who, state); err != nil {
+			ON CONFLICT (game_id, email) DO UPDATE SET state = $3, answered_at = now(), late_out = false`, id, who, state); err != nil {
 			return nil, err
 		}
 		if answer == In || was != In && was != Asked {
 			return events, nil
 		}
-		return moveUp(ctx, tx, id, events)
+		return s.leave(ctx, tx, g, who, was, events)
 	})
 }
 

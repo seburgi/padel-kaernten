@@ -25,6 +25,10 @@ export type FourHalfHour = components["schemas"]["FourHalfHour"];
 export type Game = components["schemas"]["Game"];
 export type Move = components["schemas"]["Move"];
 export type BookingCredit = components["schemas"]["BookingCredit"];
+export type Konto = components["schemas"]["Konto"];
+export type KontoEntry = components["schemas"]["KontoEntry"];
+export type GameKonto = components["schemas"]["GameKonto"];
+export type KontoLine = components["schemas"]["KontoLine"];
 
 /** An answer that was not what the call wanted; kind is the end of the
  * problem's type URI ("sites-failed"), or "network". */

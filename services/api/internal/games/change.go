@@ -166,6 +166,6 @@ func (s *Service) Remove(ctx context.Context, who, key string, id int64, email s
 		if was == Reserve {
 			return events, nil
 		}
-		return moveUp(ctx, tx, id, events)
+		return s.leave(ctx, tx, g, email, was, events)
 	})
 }

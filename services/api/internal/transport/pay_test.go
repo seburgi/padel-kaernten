@@ -43,6 +43,10 @@ func TestPaying(t *testing.T) {
 		t.Fatalf("propose: %d %s", w.Code, w.Body)
 	}
 	path := fmt.Sprintf("/api/v1/games/%d", game.ID)
+	// A game from before the accounts asks who paid (konto.md).
+	if _, err := a.pool.Exec(t.Context(), `UPDATE games SET pay = true, konto = false WHERE id = $1`, game.ID); err != nil {
+		t.Fatal(err)
+	}
 	for _, who := range []string{anna, markus, lisa} {
 		_ = a.send(who, "PUT", path+"/players/me", `{"answer":"in"}`)
 	}

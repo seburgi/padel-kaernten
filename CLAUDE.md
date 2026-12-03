@@ -11,7 +11,7 @@ they apply here. A change to a rule edits its note there.
 `platform.md` (where it runs, who may call it), `slots.md` (the snapshot
 and its refresh), `booking-sites.md` (how each booking site is read, and
 how to add a venue), `invitations.md` (Seb's invitations into the app),
-`groups.md`, `availability.md`, `games.md`, `notify.md` (Web Push), `whats-new.md` (release notes), `help.md` (the Hilfe). Each says what is true, what is
+`groups.md`, `availability.md`, `games.md`, `konto.md` (who owes whom), `notify.md` (Web Push), `whats-new.md` (release notes), `help.md` (the Hilfe). Each says what is true, what is
 **deliberately not** done, and the traps. A change to behaviour edits its
 file in the same commit.
 
