@@ -84,14 +84,16 @@ func (h *Handler) canCancel(g games.Game, viewer string, w games.Window) bool {
 }
 
 // bookingCan is what the app may do at the venue for a viewer of a game,
-// and whether it books the game by itself once every place is taken.
-type bookingCan struct{ book, cancel, auto bool }
+// whether it books the game by itself once every place is taken, and
+// whether the game is locked (games.ErrLocked).
+type bookingCan struct{ book, cancel, auto, locked bool }
 
 // bookingCan reads it; on is whether the owner left the app's own booking
 // on (games.AutoBooking), grp the game's group with its members.
 func (h *Handler) bookingCan(g games.Game, grp groups.Group, viewer string, w games.Window, on bool) bookingCan {
 	auto := on && h.autoKind(g) && slices.ContainsFunc(grp.List, func(m groups.Member) bool { return m.Email == h.Owner })
-	return bookingCan{book: h.canBook(g, viewer, w), cancel: h.canCancel(g, viewer, w), auto: auto}
+	return bookingCan{book: h.canBook(g, viewer, w), cancel: h.canCancel(g, viewer, w) && !h.Games.Locked(g), auto: auto,
+		locked: h.Games.Locked(g)}
 }
 
 // autoOn is whether the app books by itself, false when that cannot be read.

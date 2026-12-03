@@ -355,6 +355,33 @@ describe("Fits", () => {
 });
 
 describe("Game", () => {
+  it("lets nobody leave or call off a booked game within 24 hours", async () => {
+    let me = anna;
+    const locked = game({
+      state: "booked",
+      locked: true,
+      lineup: [
+        { ...seb, state: "in" },
+        { ...anna, state: "in" },
+      ],
+    });
+    serve({
+      "GET /api/v1/me": () => answer(200, me),
+      "GET /api/v1/games/7": () => answer(200, locked),
+      "GET /api/v1/groups/1": () => answer(200, group),
+    });
+    const { unmount } = at("/games/7", <Game notify={<p>Mitteilungen?</p>} />, "/games/:id");
+    expect(await screen.findByText(/Absagen geht jetzt nicht mehr/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Kann doch nicht" })).toBeNull();
+    unmount();
+    me = seb;
+    at("/games/7", <Game notify={<p>Mitteilungen?</p>} />, "/games/:id");
+    expect(await screen.findByText(/Absagen geht jetzt nicht mehr/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ändern" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Spiel absagen …" })).toBeNull();
+    expect(errorText(new ApiError(409, "locked"))).toMatch(/24 Stunden/);
+  });
+
   it("lets Seb enter the code of a game the app booked for him", async () => {
     serve({
       "GET /api/v1/me": () => answer(200, seb),

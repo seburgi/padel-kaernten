@@ -1300,7 +1300,7 @@ export interface components {
       state: string;
       /** @description True when they said they paid their share, or whoever proposed the game said so for them; absent or false otherwise. */
       paid?: boolean;
-      /** @description Out, but said no within 24 hours of the booked game with nobody to take the place, so they pay their share; absent otherwise. */
+      /** @description Out, but said no within 24 hours of the booked game with nobody to take the place, so they pay their share (only games from before such games were locked); absent otherwise. */
       lateOut?: boolean;
     };
     Game: {
@@ -1346,6 +1346,8 @@ export interface components {
       canBook?: boolean;
       /** @description True for the owner alone, on a booked game they booked at a venue the app books at with their login, before its day is over, when that login is set up: the app may look up, and later cancel, the reservation there. Absent otherwise. */
       canCancel?: boolean;
+      /** @description True when the game is booked and starts within 24 hours: nobody in may leave it, and it can be neither called off nor moved (409 locked); whoever is in pays. Absent otherwise. */
+      locked?: boolean;
       /** @description True when the app books this proposed game by itself at the venue, with the owner's login and credit, once every place is taken: at a venue it books at, in a group the owner is in, whether he plays or not, with the app's own booking switched on. Absent otherwise. */
       autoBook?: boolean;
     };

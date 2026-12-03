@@ -1807,7 +1807,8 @@ components:
           type: boolean
           description: >-
             Out, but said no within 24 hours of the booked game with nobody
-            to take the place, so they pay their share; absent otherwise.
+            to take the place, so they pay their share (only games from
+            before such games were locked); absent otherwise.
     Game:
       type: object
       required: [id, groupId, groupName, venueId, venueName, court, day, start, minutes, players, state, proposedBy, lineup]
@@ -1909,6 +1910,12 @@ components:
             venue the app books at with their login, before its day is over,
             when that login is set up: the app may look up, and later
             cancel, the reservation there. Absent otherwise.
+        locked:
+          type: boolean
+          description: >-
+            True when the game is booked and starts within 24 hours: nobody
+            in may leave it, and it can be neither called off nor moved (409
+            locked); whoever is in pays. Absent otherwise.
         autoBook:
           type: boolean
           description: >-

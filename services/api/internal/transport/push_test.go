@@ -127,7 +127,7 @@ func TestPushOff(t *testing.T) {
 func TestGameMessages(t *testing.T) {
 	a := setup(t)
 	const markus, lisa = "markus@example.at", "lisa@example.at"
-	day := time.Now().In(time.FixedZone("CET", 3600)).AddDate(0, 0, 1)
+	day := time.Now().In(time.FixedZone("CET", 3600)).AddDate(0, 0, 2)
 	tomorrow := day.Format(time.DateOnly)
 	when := fmt.Sprintf("%s %d.%d., 18:30", []string{"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"}[day.Weekday()], day.Day(), int(day.Month()))
 

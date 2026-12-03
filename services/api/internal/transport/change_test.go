@@ -14,7 +14,7 @@ import (
 func TestChangeGame(t *testing.T) {
 	a := setup(t)
 	const markus, lisa = "markus@example.at", "lisa@example.at"
-	tomorrow := time.Now().In(time.FixedZone("CET", 3600)).AddDate(0, 0, 1).Format(time.DateOnly)
+	tomorrow := time.Now().In(time.FixedZone("CET", 3600)).AddDate(0, 0, 2).Format(time.DateOnly)
 	w := a.send(seb, "POST", "/api/v1/groups", `{"name":"Runde","kind":"private"}`)
 	var g struct{ ID int64 }
 	_ = json.Unmarshal(w.Body.Bytes(), &g)

@@ -23,10 +23,14 @@ decisions are in Seb's doc "Padel: Konto und Buchen ohne Seb".
   owes nothing; reserves owe nothing. It runs lazily, whenever an account
   or a game's amounts are read, and once per game (`settled_at`, and a
   unique share per game and debtor).
-- **Out too late** (`game_players.late_out`, `Service.leave`): saying no
-  to a booked game less than 24 hours before it starts, with no reserve to
-  move up, still costs the share (Seb, 2026-12-03). A reserve moving up
-  takes the place and the share; answering yes again clears it.
+- **Locked within 24 hours** (`games.Late`, `ErrLocked`, 409 `locked`;
+  Seb, 2026-12-03, evening): a booked game that starts in less than 24
+  hours can no longer be called off, moved or unbooked in the app, and
+  nobody in may say no or be taken out (a reserve may still leave). Who
+  is in then pays (the API hands `locked` on the game). Earlier the same
+  day a no then, without a reserve, cost the share instead
+  (`game_players.late_out`); nothing sets it any more, but the shares
+  still count such rows.
 - **A game's amounts** (`GET /api/v1/games/{gameId}/konto`): everyone who
   took part (`TakesPart`: in, out too late, proposed or booked) sees its
   shares and expenses and may change any of them (`PUT
@@ -72,9 +76,9 @@ decisions are in Seb's doc "Padel: Konto und Buchen ohne Seb".
 
 - A game without a price puts no shares on the accounts, so there is
   nothing to change; enter it as an expense instead.
-- A booked game cancelled within 24 hours stays booked at the venue and
-  costs, but a cancelled game is never settled. Who pays then is not
-  decided yet.
+- A cancelled game is never settled. That is right only because a booked
+  game cannot be cancelled within 24 hours (`ErrLocked`); loosen that and
+  the reservation's cost goes on nobody's account.
 - Changing an amount writes the difference, not the new amount: read
   amounts through `entryColumns`, never `cents` alone.
 - `Erhalten` entered by the receiver tells nobody yet.

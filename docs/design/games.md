@@ -80,6 +80,11 @@
   no code, who is in stays in), also never within 24 hours. When whoever
   proposed such a game calls it off or moves it, the app cancels the
   reservation there too (`booking-sites.md`, "Cancelling along").
+- **Locked within 24 hours** (Seb, 2026-12-03: "über die App gar nicht
+  mehr möglich"; `konto.md`): a booked game starting in less than 24
+  hours can be neither called off, moved nor unbooked, and nobody in may
+  say no or be taken out (409 `locked`, `Game.locked`). The game shows
+  why instead of "Kann doch nicht", Ändern and Spiel absagen.
 - **Access code** (Seb, 2026-11-19; `games.code`, migration 0011): some
   venues, like Padel Ten, send a code to type in at the door. Whoever
   proposed the game enters it in the sheet that "Gebucht" opens (`PATCH`

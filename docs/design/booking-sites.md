@@ -239,9 +239,10 @@ anyone else's.
   calls it off or moves it to another time, day or venue, `UpdateGame`
   reads the game before the write and, once the write is in, cancels that
   reservation as "Jetzt stornieren" does, before it answers. The owner
-  hears "Storniert", or "Nicht storniert" with Padel Ten's words, or,
-  within 24 hours, "Reservierung bleibt" (the app cancels nothing then;
-  it would cost the money anyway). None there is fine and only logged.
+  hears "Storniert", or "Nicht storniert" with Padel Ten's words. Within
+  24 hours a booked game can be neither called off nor moved (`konto.md`,
+  "Locked within 24 hours"), so the app never has to. None there is fine
+  and only logged.
   The game's own change never fails for it. Another court at the same
   time keeps the game booked, so the app cancels nothing and tells the
   owner "Anderer Platz" to change it on Padel Ten's page.

@@ -101,6 +101,8 @@ export function errorText(e: unknown): string {
         return "Diese Person wartet nicht mehr auf einen Platz.";
       case "not-due":
         return "Bezahlt wird erst, wenn das Spiel gebucht und vorbei ist.";
+      case "locked":
+        return "Das Spiel ist gebucht und beginnt in weniger als 24 Stunden: Absagen, Verschieben und Austreten gehen nicht mehr.";
       case "not-playing":
         return "Diese Person spielt in diesem Spiel nicht mit.";
     }

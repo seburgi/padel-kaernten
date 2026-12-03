@@ -13,7 +13,7 @@ import (
 func TestGames(t *testing.T) {
 	a := setup(t)
 	const markus, lisa, eva = "markus@example.at", "lisa@example.at", "eva@example.at"
-	tomorrow := time.Now().In(time.FixedZone("CET", 3600)).AddDate(0, 0, 1).Format(time.DateOnly)
+	tomorrow := time.Now().In(time.FixedZone("CET", 3600)).AddDate(0, 0, 2).Format(time.DateOnly)
 
 	w := a.send(seb, "POST", "/api/v1/groups", `{"name":"Runde","kind":"private"}`)
 	var g struct{ ID int64 }

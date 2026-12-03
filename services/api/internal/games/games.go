@@ -41,6 +41,9 @@ var (
 	ErrDayTaken = errors.New("the group has a game that day")
 	// ErrNotPlaying means whoever is to be taken out is not in the game.
 	ErrNotPlaying = errors.New("not in the game")
+	// ErrLocked means the game is booked and starts within Late: nobody in
+	// may leave it any more, and it can be neither called off nor moved.
+	ErrLocked = errors.New("the game is booked and starts within 24 hours")
 )
 
 // MaxNote is how long a note to the others may be, in characters.
@@ -483,6 +486,9 @@ func (s *Service) Answer(ctx context.Context, who, key string, id int64, answer 
 		if answer == In && (was == In || was == Reserve) || answer == Out && was == Out {
 			return nil, nil
 		}
+		if answer == Out && (was == In || was == Asked) && s.locked(g) {
+			return nil, ErrLocked
+		}
 		state := Out
 		var events []Event
 		if answer == In {
@@ -518,7 +524,7 @@ func (s *Service) Answer(ctx context.Context, who, key string, id int64, answer 
 		if answer == In || was != In && was != Asked {
 			return events, nil
 		}
-		return s.leave(ctx, tx, g, who, was, events)
+		return moveUp(ctx, tx, id, events)
 	})
 }
 
@@ -562,6 +568,9 @@ func (s *Service) SetState(ctx context.Context, who, key string, id int64, state
 		}
 		if g.State == Cancelled {
 			return nil, ErrClosed
+		}
+		if state == Cancelled && s.locked(g) {
+			return nil, ErrLocked
 		}
 		if g.State == state {
 			if c == nil {
@@ -637,6 +646,9 @@ func (s *Service) Unbook(ctx context.Context, who, key string, id int64) (Game, 
 		}
 		if g.State != Booked {
 			return nil, ErrClosed
+		}
+		if s.locked(g) {
+			return nil, ErrLocked
 		}
 		if _, err := tx.Exec(ctx, `UPDATE games SET state = 'proposed', booked_at = NULL, code = NULL, booked_by = NULL WHERE id = $1`, id); err != nil {
 			return nil, err

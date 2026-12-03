@@ -9,7 +9,7 @@ import (
 )
 
 // The Konto (konto.md): shares go on the accounts once a booked game is
-// over, someone out too late pays theirs, those who took part change
+// over, a game within 24 hours is locked, those who took part change
 // amounts and enter expenses, payments count at once and the receiver may
 // reject one the payer entered.
 func TestKonto(t *testing.T) {
@@ -27,20 +27,35 @@ func TestKonto(t *testing.T) {
 	if _, err := s.SetState(ctx, anna, key(), g.ID, games.Booked, "", nil); err != nil {
 		t.Fatal(err)
 	}
-	// 16:00, the game at 18:30: carla's place goes to dora, emil's to nobody.
-	if _, err := s.Answer(ctx, carla, key(), g.ID, games.Out); err != nil {
-		t.Fatal(err)
+	// The day before, carla says no: dora takes her place.
+	g, err := s.Answer(ctx, carla, key(), g.ID, games.Out)
+	if err != nil || states(g)[dora] != games.In {
+		t.Fatalf("carla out: %v %v", states(g), err)
 	}
-	g, err := s.Answer(ctx, emil, key(), g.ID, games.Out)
-	if err != nil {
-		t.Fatal(err)
+	// 16:00, the game at 18:30: locked. Emil may not leave, nor may anna
+	// take him out, call it off, move it or unbook it (Seb, 2026-12-03).
+	s.Now = func() time.Time { return time.Date(2026, 10, 29, 15, 0, 0, 0, time.UTC) }
+	if !s.Locked(g) {
+		t.Error("not locked within 24 hours")
 	}
-	late := map[string]bool{}
-	for _, p := range g.Lineup {
-		late[p.Email] = p.LateOut
+	if _, err := s.Answer(ctx, emil, key(), g.ID, games.Out); !errors.Is(err, games.ErrLocked) {
+		t.Errorf("emil leaves: %v", err)
 	}
-	if late[carla] || !late[emil] || !games.TakesPart(g, emil) || games.TakesPart(g, carla) {
-		t.Fatalf("late: %v", late)
+	if _, err := s.Remove(ctx, anna, key(), g.ID, emil); !errors.Is(err, games.ErrLocked) {
+		t.Errorf("anna takes emil out: %v", err)
+	}
+	if _, err := s.SetState(ctx, anna, key(), g.ID, games.Cancelled, "", nil); !errors.Is(err, games.ErrLocked) {
+		t.Errorf("anna calls it off: %v", err)
+	}
+	if _, err := s.Move(ctx, anna, key(), g.ID, games.Proposal{VenueID: "villach", Court: "Court 1", Day: "2026-10-29", Start: 1110, Minutes: 60},
+		"", []games.Venue{villach()}); !errors.Is(err, games.ErrLocked) {
+		t.Errorf("anna moves it: %v", err)
+	}
+	if _, err := s.Unbook(ctx, anna, key(), g.ID); !errors.Is(err, games.ErrLocked) && !errors.Is(err, games.ErrForbidden) {
+		t.Errorf("anna unbooks: %v", err)
+	}
+	if !games.TakesPart(g, emil) || games.TakesPart(g, carla) {
+		t.Fatal("who takes part")
 	}
 	each := (*g.PriceCents + 2) / 4
 

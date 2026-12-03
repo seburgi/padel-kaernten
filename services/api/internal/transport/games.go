@@ -555,6 +555,9 @@ func gameOut(g games.Game, grp groups.Group, venues []games.Venue, w games.Windo
 	if can.auto {
 		out.AutoBook = &can.auto
 	}
+	if can.locked {
+		out.Locked = &can.locked
+	}
 	return out
 }
 
@@ -575,6 +578,9 @@ func (h *Handler) gameError(w http.ResponseWriter, r *http.Request, err error) {
 		problem.Write(w, problem.New(http.StatusConflict, "court-gone", "The court is no longer free", ""))
 	case errors.Is(err, games.ErrDayTaken):
 		problem.Write(w, problem.New(http.StatusConflict, "day-taken", "The group has another game that day", ""))
+	case errors.Is(err, games.ErrLocked):
+		problem.Write(w, problem.New(http.StatusConflict, "locked", "The game is booked and starts within 24 hours",
+			"Nobody in may leave it, and it can be neither called off nor moved."))
 	case errors.Is(err, games.ErrNotPlaying):
 		problem.Write(w, problem.New(http.StatusConflict, "not-playing", "Nobody of that address is in the game", ""))
 	case errors.Is(err, games.ErrNotDue):

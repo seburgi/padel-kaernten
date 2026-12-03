@@ -98,6 +98,9 @@ func (s *Service) Move(ctx context.Context, who, key string, id int64, p Proposa
 		if err := mayChange(g, who, w.Today); err != nil {
 			return nil, err
 		}
+		if s.locked(g) {
+			return nil, ErrLocked
+		}
 		same := g.VenueID == p.VenueID && g.Day == p.Day && g.Start == p.Start && g.Minutes == p.Minutes
 		if same && g.Court == p.Court {
 			return nil, nil
@@ -158,6 +161,9 @@ func (s *Service) Remove(ctx context.Context, who, key string, id int64, email s
 		if err != nil {
 			return nil, err
 		}
+		if was != Reserve && s.locked(g) {
+			return nil, ErrLocked
+		}
 		if _, err := tx.Exec(ctx, `UPDATE game_players SET state = 'out', answered_at = now()
 			 WHERE game_id = $1 AND email = $2`, id, email); err != nil {
 			return nil, err
@@ -166,6 +172,6 @@ func (s *Service) Remove(ctx context.Context, who, key string, id int64, email s
 		if was == Reserve {
 			return events, nil
 		}
-		return s.leave(ctx, tx, g, email, was, events)
+		return moveUp(ctx, tx, id, events)
 	})
 }

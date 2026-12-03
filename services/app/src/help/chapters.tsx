@@ -256,8 +256,9 @@ export const CHAPTERS: Chapter[] = [
           Vorauszahlung vor dem ersten Spiel, steht als Guthaben da. Kommt eine Überweisung nicht
           an, tippt die andere Person auf {b("Nicht angekommen")}. Im Spiel stehen nach dem Ende die
           Anteile: Alle, die dabei waren, können sie ändern und mit {b("Ausgabe eintragen")} etwa
-          Getränke dazuschreiben. Wer weniger als 24 Stunden vorher absagt und keinen Ersatz hat,
-          zahlt seinen Anteil trotzdem. Ältere Spiele laufen noch über {b("Bezahlen")} und{" "}
+          Getränke dazuschreiben. Ist ein Spiel gebucht und beginnt in weniger als 24 Stunden, kann
+          niemand mehr austreten, und das Spiel lässt sich weder absagen noch verschieben: Alle, die
+          dann dabei sind, zahlen. Ältere Spiele laufen noch über {b("Bezahlen")} und{" "}
           {b("Ich habe bezahlt")}.
         </p>
         <p>

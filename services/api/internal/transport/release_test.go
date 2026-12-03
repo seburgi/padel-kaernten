@@ -158,14 +158,17 @@ func TestRelease(t *testing.T) {
 	}
 	site.goneErr = nil
 
-	// Within 24 hours the app cancels nothing and says the court stays.
+	// Within 24 hours the game cannot be called off at all (Seb,
+	// 2026-12-03): the reservation stays and whoever is in pays.
 	fifth := booked(5)
 	shift = time.Duration(8) * 24 * time.Hour
-	_ = a.send(anna, "PATCH", fifth, `{"state":"cancelled"}`)
-	if len(site.gone) != 2 {
-		t.Errorf("cancelled within 24 hours: %q", site.gone)
+	if w := a.send(anna, "PATCH", fifth, `{"state":"cancelled"}`); w.Code != 409 || problemType(w) != "locked" {
+		t.Errorf("called off within 24 hours: %d %s", w.Code, w.Body)
 	}
-	if told := toSeb(); len(told) != 1 || !strings.HasPrefix(told[0].Title, "Reservierung bleibt: ") {
-		t.Errorf("seb told %+v", told)
+	if w := a.do(a.as(anna, "GET", fifth, "")); !strings.Contains(w.Body.String(), `"locked":true`) {
+		t.Errorf("not shown locked: %s", w.Body)
+	}
+	if len(site.gone) != 2 || len(toSeb()) != 0 {
+		t.Errorf("cancelled within 24 hours: %q", site.gone)
 	}
 }

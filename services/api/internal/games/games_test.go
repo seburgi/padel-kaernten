@@ -166,8 +166,9 @@ func setup(t *testing.T) (*games.Service, *pgxpool.Pool, int64) {
 		}
 	}
 	s := games.NewService(pool)
-	// 16:00 in Vienna on 2026-10-29.
-	s.Now = func() time.Time { return time.Date(2026, 10, 29, 15, 0, 0, 0, time.UTC) }
+	// 16:00 in Vienna on 2026-10-28, more than a day before the games of
+	// 2026-10-29 at 18:30, so a booked one is not locked yet.
+	s.Now = func() time.Time { return time.Date(2026, 10, 28, 15, 0, 0, 0, time.UTC) }
 	return s, pool, group
 }
 
@@ -193,7 +194,7 @@ func states(g games.Game) map[string]string {
 func TestPropose(t *testing.T) {
 	s, _, group := setup(t)
 	ctx := t.Context()
-	if w := s.Window(); w.Today != "2026-10-29" || w.NotBefore != 960 {
+	if w := s.Window(); w.Today != "2026-10-28" || w.NotBefore != 960 {
 		t.Fatalf("window: %+v", w)
 	}
 	k := key()
@@ -620,7 +621,7 @@ func TestAhead(t *testing.T) {
 	}
 	// A game of days gone by and a cancelled one are not ahead.
 	if _, err := pool.Exec(ctx, `INSERT INTO games (group_id, venue_id, venue_name, court, day, start_min, minutes, proposed_by, state)
-		VALUES ($1, 'villach', 'Padel Villach', 'Court 2', '2026-10-28', 1080, 90, $2, 'proposed'),
+		VALUES ($1, 'villach', 'Padel Villach', 'Court 2', '2026-10-27', 1080, 90, $2, 'proposed'),
 		       ($1, 'villach', 'Padel Villach', 'Court 2', '2026-10-30', 1080, 90, $2, 'cancelled')`, group, anna); err != nil {
 		t.Fatal(err)
 	}

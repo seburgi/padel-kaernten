@@ -67,8 +67,9 @@ type Entry struct {
 	Start          int
 }
 
-// Late is how close to a booked game a no costs the share when nobody
-// takes the place (Seb, 2026-12-03).
+// Late is how close to its start a booked game is locked (Seb,
+// 2026-12-03): whoever is in then pays, and nobody in may leave it, call
+// it off or move it any more.
 const Late = 24 * time.Hour
 
 // startsAt is when g starts, in Vienna.
@@ -87,20 +88,18 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-// leave lets the first reserve take the place email left; when nobody does
-// on a booked game that starts within Late, email pays their share anyway.
-func (s *Service) leave(ctx context.Context, tx pgx.Tx, g Game, email, was string, events []Event) ([]Event, error) {
-	n := len(events)
-	events, err := moveUp(ctx, tx, g.ID, events)
-	if err != nil || was != In || g.State != Booked || len(events) > n || startsAt(g).Sub(s.now()) >= Late {
-		return events, err
-	}
-	_, err = tx.Exec(ctx, `UPDATE game_players SET late_out = true WHERE game_id = $1 AND email = $2`, g.ID, email)
-	return events, err
+// locked is whether g is booked and starts within Late (ErrLocked).
+func (s *Service) locked(g Game) bool {
+	return g.State == Booked && startsAt(g).Sub(s.now()) < Late
 }
 
+// Locked is whether g is booked and starts within Late, so nobody in may
+// leave it and it can be neither called off nor moved.
+func (s *Service) Locked(g Game) bool { return s.locked(g) }
+
 // TakesPart is whether email took part in g, so may see and change its
-// amounts: in it, booked or proposed it, or out too late.
+// amounts: in it, booked or proposed it, or out too late (before games
+// were locked within Late, a no then still cost the share).
 func TakesPart(g Game, email string) bool {
 	if email == g.ProposedBy || email == g.BookedBy {
 		return true

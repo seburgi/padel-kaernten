@@ -46,13 +46,8 @@ func (h *Handler) release(ctx context.Context, before, after games.Game) {
 	if after.State != games.Cancelled {
 		what = "verschoben"
 	}
-	if !h.inTime(before) {
-		h.Log.InfoContext(ctx, "release: too late", "game", before.ID)
-		h.tellOwner(ctx, tag, before, "Reservierung bleibt: "+when,
-			fmt.Sprintf("Das Spiel wurde %s, aber weniger als 24 Stunden vorher storniert die App bei %s nicht mehr. %s bleibt reserviert.",
-				what, before.VenueName, before.Court))
-		return
-	}
+	// Within 24 hours a booked game can be neither called off nor moved
+	// (games.ErrLocked), so it is always in time here.
 	done, err := h.Booking.Site.CancelETennis(ctx, before.VenueID, before.Court, before.Day, before.Start, before.Minutes, h.Booking.Login)
 	switch {
 	case errors.Is(err, sites.ErrNoReservation):

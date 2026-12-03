@@ -229,7 +229,7 @@ export function Game({ notify }: { notify?: ReactNode }) {
       <PageHead
         back={{ to: `/groups/${g.groupId}`, label: g.groupName }}
         action={
-          proposer && open ? (
+          proposer && open && !g.locked ? (
             <button type="button" className={link} onClick={() => setStep("menu")}>
               Ändern
             </button>
@@ -322,7 +322,14 @@ export function Game({ notify }: { notify?: ReactNode }) {
 
       {open && mine !== "asked" && (
         <div className="mb-6 flex flex-wrap gap-2">
-          {mine === "in" || mine === "reserve" ? (
+          {mine === "in" && g.locked ? (
+            // Within 24 hours of a booked game nobody in may leave; they pay
+            // their share (Seb, 2026-12-03).
+            <p className="m-0 text-sm text-ink-muted">
+              Das Spiel ist gebucht und beginnt in weniger als 24 Stunden. Absagen geht jetzt nicht
+              mehr, dein Anteil zählt.
+            </p>
+          ) : mine === "in" || mine === "reserve" ? (
             <button
               type="button"
               className={quiet}
@@ -506,13 +513,15 @@ export function Game({ notify }: { notify?: ReactNode }) {
               </button>
             )}
           </div>
-          <button
-            type="button"
-            className={`${link} mt-4 text-sm`}
-            onClick={() => setStep("cancel")}
-          >
-            Spiel absagen …
-          </button>
+          {!g.locked && (
+            <button
+              type="button"
+              className={`${link} mt-4 text-sm`}
+              onClick={() => setStep("cancel")}
+            >
+              Spiel absagen …
+            </button>
+          )}
           {setState.isError && !codeSheet && (
             <p role="alert" className="mt-2 text-sm text-danger-text">
               {errorText(setState.error)}
