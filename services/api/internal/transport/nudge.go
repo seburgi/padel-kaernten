@@ -209,9 +209,9 @@ func (n *nudger) pay(owed []games.Game) error {
 		}
 		body := fmt.Sprintf("%s in %s: ", whenText(g.Day, g.Start), g.VenueName)
 		if _, each := euros(g.PriceCents, g.Players); each != nil {
-			body += fmt.Sprintf("dein Anteil von %s geht an %s.", euroText(each.Amount), displayName(names(grp), g.ProposedBy))
+			body += fmt.Sprintf("dein Anteil von %s geht an %s.", euroText(each.Amount), displayName(names(grp), g.BookedBy))
 		} else {
-			body += fmt.Sprintf("dein Anteil geht an %s.", displayName(names(grp), g.ProposedBy))
+			body += fmt.Sprintf("dein Anteil geht an %s.", displayName(names(grp), g.BookedBy))
 		}
 		body += " Schon bezahlt? Dann bestätige es im Spiel."
 		err = n.send(notify.KindPay, fmt.Sprintf("pay-%d", g.ID), notify.Message{

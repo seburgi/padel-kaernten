@@ -1154,16 +1154,18 @@ export interface components {
       /** @description True when the latest snapshot shows the court of a proposed game no longer free for all of it (taken elsewhere, or booked by whoever proposed it without saying Gebucht). Absent or false when the venue failed, the day takes no bookings yet, the game started or there is no snapshot. */
       courtTaken?: boolean;
       proposedBy: components["schemas"]["Person"];
+      /** @description Who booked a booked game and is paid the shares: whoever proposed it, unless someone in booked it for them (the app books at Padel Ten with the owner's login on every game he is in). Absent unless booked. */
+      bookedBy?: components["schemas"]["Person"];
       /** @description Every answer, in the order given. */
       lineup: components["schemas"]["Player"][];
       change?: components["schemas"]["GameMoved"];
       /** @description Why it was cancelled, when whoever proposed it said. */
       cancelNote?: string;
-      /** @description True when the game is booked and over and asks those in, but whoever proposed it, to say they paid their share (paid on each player). Absent or false before that, and for games from before paying was asked. */
+      /** @description True when the game is booked and over and asks those in, but whoever booked it, to say they paid their share (paid on each player). Absent or false before that, and for games from before paying was asked. */
       payDue?: boolean;
-      /** @description True for the owner alone, on a proposed game they proposed at a venue the app books at itself with their login (Padel Ten), when that login is set up. Absent otherwise. */
+      /** @description True for the owner alone, on a proposed game they proposed or are in at a venue the app books at itself with their login (Padel Ten), when that login is set up. Absent otherwise. */
       canBook?: boolean;
-      /** @description True for the owner alone, on a booked game they proposed at a venue the app books at with their login, before its day is over, when that login is set up: the app may look up, and later cancel, the reservation there. Absent otherwise. */
+      /** @description True for the owner alone, on a booked game they booked at a venue the app books at with their login, before its day is over, when that login is set up: the app may look up, and later cancel, the reservation there. Absent otherwise. */
       canCancel?: boolean;
     };
     /** @description The game's last move, absent when it never moved; where and when it was before. */

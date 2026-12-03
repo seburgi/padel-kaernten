@@ -1649,6 +1649,14 @@ components:
             there is no snapshot.
         proposedBy:
           $ref: "#/components/schemas/Person"
+        bookedBy:
+          allOf:
+            - $ref: "#/components/schemas/Person"
+          description: >-
+            Who booked a booked game and is paid the shares: whoever proposed
+            it, unless someone in booked it for them (the app books at Padel
+            Ten with the owner's login on every game he is in). Absent unless
+            booked.
         lineup:
           type: array
           description: Every answer, in the order given.
@@ -1663,19 +1671,19 @@ components:
           type: boolean
           description: >-
             True when the game is booked and over and asks those in, but
-            whoever proposed it, to say they paid their share (paid on each
+            whoever booked it, to say they paid their share (paid on each
             player). Absent or false before that, and for games from before
             paying was asked.
         canBook:
           type: boolean
           description: >-
-            True for the owner alone, on a proposed game they proposed at a
-            venue the app books at itself with their login (Padel Ten), when
+            True for the owner alone, on a proposed game they proposed or are
+            in at a venue the app books at itself with their login (Padel Ten), when
             that login is set up. Absent otherwise.
         canCancel:
           type: boolean
           description: >-
-            True for the owner alone, on a booked game they proposed at a
+            True for the owner alone, on a booked game they booked at a
             venue the app books at with their login, before its day is over,
             when that login is set up: the app may look up, and later
             cancel, the reservation there. Absent otherwise.

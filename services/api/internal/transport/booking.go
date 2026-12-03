@@ -55,18 +55,29 @@ type Booking struct {
 }
 
 // canBook is whether viewer may have the app book g: the owner alone, on a
-// proposed game of theirs that is not over, at a venue the app books at,
-// with the login set up.
+// proposed game that is not over and that they proposed or are in (Seb,
+// 2026-12-03: also the others' games he plays), at a venue the app books
+// at, with the login set up.
 func (h *Handler) canBook(g games.Game, viewer string, w games.Window) bool {
-	return h.Booking != nil && h.Owner != "" && viewer == h.Owner && g.ProposedBy == viewer &&
-		g.State == "proposed" && g.Day >= w.Today && sites.Bookable(g.VenueID)
+	return h.Booking != nil && h.Owner != "" && viewer == h.Owner && (g.ProposedBy == viewer || plays(g, viewer)) &&
+		g.State == games.Proposed && g.Day >= w.Today && sites.Bookable(g.VenueID)
+}
+
+// plays is whether email is in g.
+func plays(g games.Game, email string) bool {
+	for _, p := range g.Lineup {
+		if p.Email == email {
+			return p.State == games.In
+		}
+	}
+	return false
 }
 
 // canCancel is whether viewer may have the app cancel g at the venue: the
-// owner alone, on a booked game of theirs that is not over, at a venue the
-// app books at, with the login set up.
+// owner alone, on a game they booked that is not over, at a venue the app
+// books at, with the login set up.
 func (h *Handler) canCancel(g games.Game, viewer string, w games.Window) bool {
-	return h.Booking != nil && h.Owner != "" && viewer == h.Owner && g.ProposedBy == viewer &&
+	return h.Booking != nil && h.Owner != "" && viewer == h.Owner && g.BookedBy == viewer &&
 		g.State == games.Booked && g.Day >= w.Today && sites.Bookable(g.VenueID)
 }
 
@@ -85,7 +96,7 @@ func (h *Handler) bookable(w http.ResponseWriter, r *http.Request, email string,
 		h.gameError(w, r, err)
 		return games.Game{}, false
 	}
-	if email != h.Owner || g.ProposedBy != email {
+	if email != h.Owner || g.ProposedBy != email && !plays(g, email) {
 		h.gameError(w, r, games.ErrForbidden)
 		return games.Game{}, false
 	}
@@ -105,7 +116,7 @@ func (h *Handler) cancellable(w http.ResponseWriter, r *http.Request, email stri
 		h.gameError(w, r, err)
 		return games.Game{}, false
 	}
-	if email != h.Owner || g.ProposedBy != email {
+	if email != h.Owner || g.BookedBy != email {
 		h.gameError(w, r, games.ErrForbidden)
 		return games.Game{}, false
 	}
@@ -240,7 +251,7 @@ func (h *Handler) BookGame(w http.ResponseWriter, r *http.Request, id gen.GameId
 		return
 	}
 	h.Log.InfoContext(r.Context(), "booked at the venue", "game", g.ID, "venue", g.VenueID, "said", done.Message)
-	booked, err := h.Games.SetState(r.Context(), email, params.IdempotencyKey.String(), id, games.Booked, "", nil)
+	booked, err := h.Games.Book(r.Context(), email, params.IdempotencyKey.String(), id)
 	if err != nil {
 		h.Log.ErrorContext(r.Context(), "booked at the venue but not marked booked", "game", g.ID, "error", err)
 	}

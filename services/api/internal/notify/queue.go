@@ -42,7 +42,16 @@ var unsafe = regexp.MustCompile(`[^A-Za-z0-9_-]`)
 
 // Enqueue adds the task. A task of that name already there is fine.
 func (q *CloudTasks) Enqueue(ctx context.Context, name string, m Message) error {
-	body, err := json.Marshal(m)
+	return q.Task(ctx, name, Path, m)
+}
+
+// Task adds a task of name that POSTs v, as JSON, to the API's path, on
+// the same queue and signed the same way as the messages: other work that
+// must not run after a response is out, when Cloud Run has taken the CPU
+// away (the app booking at Padel Ten). A task of that name already there
+// is fine.
+func (q *CloudTasks) Task(ctx context.Context, name, path string, v any) error {
+	body, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
@@ -50,7 +59,7 @@ func (q *CloudTasks) Enqueue(ctx context.Context, name string, m Message) error 
 	task := map[string]any{"task": map[string]any{
 		"name": q.Name + "/tasks/" + unsafe.ReplaceAllString(name, "_"),
 		"httpRequest": map[string]any{
-			"url":        base + Path,
+			"url":        base + path,
 			"httpMethod": "POST",
 			"headers":    map[string]string{"Content-Type": "application/json"},
 			"body":       base64.StdEncoding.EncodeToString(body),

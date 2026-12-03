@@ -66,11 +66,15 @@
   run all read `players`, never a fixed four.
 - **Only the proposer books and cancels** (`PATCH
   /api/v1/games/{gameId}`): booking happens on the venue's own page (the
-  app links to it), and "Gebucht" tells the others. Anyone else gets 403. At Padel Ten, Seb (the owner) also has "Bei Padel Ten buchen" on his
-  own proposed games (`canBook`): it shows what Padel Ten's form would
+  app links to it), and "Gebucht" tells the others. Anyone else gets 403. At Padel Ten, Seb (the owner) also has "Bei Padel Ten buchen" on the
+  proposed games he proposed or is in (`canBook`), and the app books
+  them by itself once every place is taken (Seb, 2026-12-03;
+  `booking-sites.md`, "Booking by itself"): it shows what Padel Ten's form would
   book with his login, and "Jetzt buchen" books it from his Spielguthaben
-  and marks it Gebucht, never within 24 hours of the game
-  (`booking-sites.md`). On his booked games there, "Bei Padel Ten
+  and marks it Gebucht, booked by him (`Service.Book`; `games.booked_by`,
+  migration 0015, is NULL when whoever proposed it booked, and the API
+  hands `bookedBy` on a booked game), never within 24 hours of the game
+  (`booking-sites.md`). On the games he booked there, "Bei Padel Ten
   stornieren" (`canCancel`) cancels the reservation and sets the game
   back to proposed (`Service.Unbook`, event `unbooked`: no longer booked,
   no code, who is in stays in), also never within 24 hours.
@@ -178,8 +182,9 @@
   proposer may have booked it and to ask. It never says someone else
   took it. The hourly run tells the proposer once by push (`notify.md`).
 - **Bezahlen** (Seb, 2026-12-01: "nach einem Spiel bestätigen, dass sie
-  ihren Teil bezahlt haben"; `pay.go`, migration 0013): whoever proposed a
-  game books it and pays the venue, so once a booked game is over (its
+  ihren Teil bezahlt haben"; `pay.go`, migration 0013): whoever booked a
+  game (whoever proposed it, unless the app booked it for Seb:
+  `Game.BookedBy`) paid the venue, so once a booked game is over (its
   end passed, in Vienna) everyone else who was in says "Ich habe bezahlt"
   (`PUT /api/v1/games/{gameId}/paid` with their address), and whoever
   booked may tick anyone in off ("Erhalten") when the money came to them

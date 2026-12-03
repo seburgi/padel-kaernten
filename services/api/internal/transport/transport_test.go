@@ -78,6 +78,33 @@ func (q *fakeQueue) take() []notify.Message {
 	return out
 }
 
+// fakeTasks keeps the tasks that would go on the queue.
+type fakeTasks struct {
+	mu    sync.Mutex
+	err   error
+	paths []string
+	jobs  []string
+}
+
+func (q *fakeTasks) Task(_ context.Context, _ string, path string, v any) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.err != nil {
+		return q.err
+	}
+	b, err := json.Marshal(v)
+	q.paths, q.jobs = append(q.paths, path), append(q.jobs, string(b))
+	return err
+}
+
+func (q *fakeTasks) take() []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := q.jobs
+	q.jobs = nil
+	return out
+}
+
 // vapidKey is a P-256 key for the tests.
 func vapidKey(t *testing.T) *notify.Key {
 	t.Helper()
@@ -131,6 +158,7 @@ type app struct {
 	log      *slog.Logger
 	news     *whatsnew.Service
 	queue    *fakeQueue
+	tasks    *fakeTasks
 	key      *notify.Key
 	// now, when set, is the games' and availability's clock.
 	now func() time.Time
@@ -150,7 +178,7 @@ func setup(t *testing.T) *app {
 			t.Fatal(err)
 		}
 	}
-	a := &app{t: t, signer: signer, sites: &fakeSites{}, platform: &fakePlatform{}, queue: &fakeQueue{}, key: vapidKey(t)}
+	a := &app{t: t, signer: signer, sites: &fakeSites{}, platform: &fakePlatform{}, queue: &fakeQueue{}, tasks: &fakeTasks{}, key: vapidKey(t)}
 	news, err := whatsnew.NewService(context.Background(), pool, []whatsnew.Note{
 		{Slug: "2026-10-27-older", Date: "2026-10-27", Area: "courts", Title: "Older", Paragraphs: []string{"Before."}},
 		{Slug: "2026-10-28-newer", Date: "2026-10-28", Area: "app", Title: "Newer", Paragraphs: []string{"After."}, Link: "/whats-new"},
@@ -194,6 +222,7 @@ func (a *app) router(pool *pgxpool.Pool) http.Handler {
 		Queue:         a.queue,
 		NotifyCaller:  apiAccount,
 		Booking:       a.booking,
+		Tasks:         a.tasks,
 	}
 	gamesSvc.Changed = h.GameChanged
 	return transport.Router(h, a.dist)

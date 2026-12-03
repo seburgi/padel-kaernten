@@ -1,14 +1,25 @@
-// Bezahlen (Seb, 2026-12-01; docs/design/games.md): whoever proposed a
-// game booked it and paid the venue, so once a booked game is over
-// everyone else in says "Ich habe bezahlt", or whoever booked ticks them
-// off when the money came. Owed sits on Spielen for those who still owe
+// Bezahlen (Seb, 2026-12-01; docs/design/games.md): whoever booked a game
+// (bookerOf: whoever proposed it, unless someone in booked it) paid the
+// venue, so once a booked game is over everyone else in says "Ich habe
+// bezahlt", or whoever booked ticks them off when the money came. Owed sits on Spielen for those who still owe
 // and for whoever booked while someone does; PaySection is on the game.
 // Nothing is ever ticked off for anyone by the app.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, call, useWriteKey, type Game } from "../api/client";
 import { card, link, primary, quiet, waits } from "../ui";
-import { dayLabel, errorText, euros, names, owing, playing, shown, useGames, useMe } from "./games";
+import {
+  bookerOf,
+  dayLabel,
+  errorText,
+  euros,
+  names,
+  owing,
+  playing,
+  shown,
+  useGames,
+  useMe,
+} from "./games";
 
 /** Saying someone paid, or taking it back. */
 function usePaid(g: Game) {
@@ -32,8 +43,8 @@ function usePaid(g: Game) {
 /** "Dein Anteil: 12,75 € an Seb" or, without a price, "Dein Anteil an Seb". */
 function share(g: Game): string {
   return g.perHead
-    ? `Dein Anteil: ${euros(g.perHead.amount)} an ${shown(g.proposedBy)}`
-    : `Dein Anteil an ${shown(g.proposedBy)}`;
+    ? `Dein Anteil: ${euros(g.perHead.amount)} an ${shown(bookerOf(g))}`
+    : `Dein Anteil an ${shown(bookerOf(g))}`;
 }
 
 /** The games over that wait for paying: what one owes, and for whoever
@@ -47,9 +58,7 @@ export function Owed({ group }: { group?: number }) {
     (g) =>
       g.payDue &&
       (group === undefined || g.groupId === group) &&
-      (g.proposedBy.email === email
-        ? owing(g).length > 0
-        : owing(g).some((p) => p.email === email)),
+      (bookerOf(g).email === email ? owing(g).length > 0 : owing(g).some((p) => p.email === email)),
   );
   if (list.length === 0) return null;
   return (
@@ -68,7 +77,7 @@ export function Owed({ group }: { group?: number }) {
 
 function OwedRow({ g, email }: { g: Game; email: string }) {
   const paid = usePaid(g);
-  const booker = g.proposedBy.email === email;
+  const booker = bookerOf(g).email === email;
   return (
     <li className={`${waits} p-4`}>
       <Link to={`/games/${g.id}`} className="block">
@@ -103,8 +112,8 @@ function OwedRow({ g, email }: { g: Game; email: string }) {
 export function PaySection({ g, email }: { g: Game; email: string }) {
   const paid = usePaid(g);
   if (!g.payDue) return null;
-  const booker = g.proposedBy.email === email;
-  const payers = playing(g).filter((p) => p.email !== g.proposedBy.email);
+  const booker = bookerOf(g).email === email;
+  const payers = playing(g).filter((p) => p.email !== bookerOf(g).email);
   if (payers.length === 0) return null;
   const open = owing(g);
   const meOpen = open.some((p) => p.email === email);
@@ -118,8 +127,8 @@ export function PaySection({ g, email }: { g: Game; email: string }) {
         </span>
       </h2>
       <p className="mb-2 text-sm text-ink-muted">
-        {booker ? "Du hast" : `${shown(g.proposedBy)} hat`} den Platz bezahlt. Alle anderen geben{" "}
-        {booker ? "dir" : shown(g.proposedBy)} ihren Anteil
+        {booker ? "Du hast" : `${shown(bookerOf(g))} hat`} den Platz bezahlt. Alle anderen geben{" "}
+        {booker ? "dir" : shown(bookerOf(g))} ihren Anteil
         {g.perHead && ` von ${euros(g.perHead.amount)}`} und bestätigen es hier.
         {booker && " Bekommst du Geld direkt, hakst du es selbst ab."}
       </p>

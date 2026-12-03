@@ -205,7 +205,13 @@ export function Game({ notify }: { notify?: ReactNode }) {
       done: full || g.state === "booked",
       note: `${ins.length} von ${g.players}`,
     },
-    { label: `${booker} bei ${g.venueName}`, done: g.state === "booked", note: "" },
+    g.bookedBy
+      ? {
+          label: `Gebucht bei ${g.venueName}`,
+          done: true,
+          note: `von ${g.bookedBy.email === email ? "dir" : shown(g.bookedBy)}`,
+        }
+      : { label: `${booker} bei ${g.venueName}`, done: g.state === "booked", note: "" },
   ];
   const now = steps.findIndex((x) => !x.done);
 

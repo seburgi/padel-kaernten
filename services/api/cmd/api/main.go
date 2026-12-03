@@ -104,10 +104,12 @@ func run() error {
 		}
 	}
 	var queue notify.Queue
+	var tasks transport.Tasks
 	switch {
 	case push == nil:
 	case cfg.NotifyQueue != "":
-		queue = &notify.CloudTasks{Name: cfg.NotifyQueue, URL: cfg.NotifyURL, Caller: cfg.NotifyCaller}
+		q := &notify.CloudTasks{Name: cfg.NotifyQueue, URL: cfg.NotifyURL, Caller: cfg.NotifyCaller}
+		queue, tasks = q, q
 	default:
 		queue = notify.Inline{Deliver: push.Deliver}
 	}
@@ -132,6 +134,7 @@ func run() error {
 		NudgeCaller:   cfg.NudgeCaller,
 		Push:          push,
 		Queue:         queue,
+		Tasks:         tasks,
 		NotifyCaller:  cfg.NotifyCaller,
 	}
 	if login, ok := sites.ParseLogin(cfg.ETennisLogin); ok {

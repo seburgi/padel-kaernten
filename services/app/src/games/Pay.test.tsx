@@ -85,6 +85,19 @@ describe("Bezahlen", () => {
     expect(errorText(new ApiError(409, "not-playing"))).toMatch(/spielt/);
   });
 
+  it("pays whoever booked, when someone in booked for whoever proposed", async () => {
+    // Günther proposed it; the app booked it for Seb, who is paid.
+    const g = played({ proposedBy: guenther, bookedBy: seb });
+    expect(owing(g).map((x) => x.email)).toEqual([guenther.email]);
+    serve({
+      "GET /api/v1/me": () => answer(200, { email: guenther.email, name: "Günther" }),
+      "GET /api/v1/games": () => answer(200, { items: [g] }),
+    });
+    renderWithQuery(<Owed />);
+    expect(await screen.findByText(/^Dein Anteil: .*12,75.* an Seb$/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ich habe bezahlt" })).toBeInTheDocument();
+  });
+
   it("lets Günther say he paid, on Spielen", async () => {
     const calls: Sent[] = [];
     let g = played();

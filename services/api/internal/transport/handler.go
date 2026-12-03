@@ -63,6 +63,10 @@ type Handler struct {
 	// Booking is the app booking at Padel Ten with the owner's login
 	// (booking.go); nil while the login is not set up.
 	Booking *Booking
+	// Tasks takes the app's own booking when four are in (autobook.go),
+	// to come back to POST /tasks/book; nil books in the background, on a
+	// laptop.
+	Tasks Tasks
 }
 
 var _ gen.ServerInterface = (*Handler)(nil)

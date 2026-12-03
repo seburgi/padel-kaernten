@@ -73,11 +73,15 @@ export const answerOf = (g: Game, email: string) =>
 export const playing = (g: Game) => g.lineup.filter((p) => p.state === "in");
 export const reserves = (g: Game) => g.lineup.filter((p) => p.state === "reserve");
 
+/** Whoever booked a game, or is to book it: whoever proposed it, unless
+ * someone in booked it for them (the app books at Padel Ten for Seb). */
+export const bookerOf = (g: Game) => g.bookedBy ?? g.proposedBy;
+
 /** Who of those in has still to say they paid their share of a game that
  * is over: never whoever booked, who paid the venue (Pay.tsx). */
 export const owing = (g: Game) =>
   g.payDue
-    ? g.lineup.filter((p) => p.state === "in" && !p.paid && p.email !== g.proposedBy.email)
+    ? g.lineup.filter((p) => p.state === "in" && !p.paid && p.email !== bookerOf(g).email)
     : [];
 
 export function errorText(e: unknown): string {

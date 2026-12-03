@@ -512,6 +512,18 @@ describe("Game", () => {
     expect(screen.queryByText(/Zugangscode/)).toBeNull();
   });
 
+  it("says who booked when it was not whoever proposed it", async () => {
+    serve({
+      "GET /api/v1/me": () => answer(200, { ...anna, canInvite: true }),
+      "GET /api/v1/games/7": () =>
+        answer(200, game({ state: "booked", proposedBy: markus, bookedBy: seb })),
+      "GET /api/v1/groups/1": () => answer(200, group),
+    });
+    at("/games/7", <Game />, "/games/:id");
+    expect(await screen.findByText("Gebucht bei Padel Villach")).toBeInTheDocument();
+    expect(screen.getByText("von Seb")).toBeInTheDocument();
+  });
+
   it("lets the proposer change the places and take a reserve in", async () => {
     let g = game({
       lineup: [

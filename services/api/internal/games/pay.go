@@ -8,7 +8,8 @@ import (
 )
 
 // Paying one's share (docs/design/games.md, Seb 2026-12-01): whoever
-// proposed a game books it and pays the venue, so once a booked game is
+// booked a game (BookedBy: whoever proposed it, unless someone in booked
+// it for them) paid the venue, so once a booked game is
 // over everyone else who was in says they paid them their share ("Ich habe
 // bezahlt"), or whoever booked says so for them when the money came. The
 // app never says it by itself.
@@ -28,7 +29,7 @@ const PayDays = 60
 // $2 today and $4 PayDays; a game today is listed anyway.
 const owing = `(g.pay AND g.state = 'booked' AND g.day < $2::date AND g.day >= $2::date - $4::int
 	AND EXISTS (SELECT 1 FROM game_players p WHERE p.game_id = g.id AND p.state = 'in'
-		AND p.paid_at IS NULL AND p.email <> g.proposed_by))`
+		AND p.paid_at IS NULL AND p.email <> coalesce(g.booked_by, g.proposed_by)))`
 
 // Over is whether g has ended, in Vienna.
 func (g Game) Over(w Window) bool {
@@ -46,7 +47,7 @@ func (g Game) PayDue(w Window) bool {
 func Owing(g Game) []string {
 	var out []string
 	for _, p := range g.Lineup {
-		if p.State == In && p.PaidAt == nil && p.Email != g.ProposedBy {
+		if p.State == In && p.PaidAt == nil && p.Email != g.BookedBy {
 			out = append(out, p.Email)
 		}
 	}
@@ -54,12 +55,12 @@ func Owing(g Game) []string {
 }
 
 // Paid says that email paid their share of game id (paid), or takes it back.
-// Only they and whoever proposed the game may; only for someone in, never
-// whoever proposed it, and only once the game asks for it (ErrNotDue).
+// Only they and whoever booked the game may; only for someone in, never
+// whoever booked it, and only once the game asks for it (ErrNotDue).
 func (s *Service) Paid(ctx context.Context, who, key string, id int64, email string, paid bool) (Game, error) {
 	w := s.Window()
 	return s.write(ctx, who, key, "game-paid", id, []any{email, paid}, func(tx pgx.Tx, g Game) ([]Event, error) {
-		if who != email && who != g.ProposedBy {
+		if who != email && who != g.BookedBy {
 			return nil, ErrForbidden
 		}
 		if !g.PayDue(w) {
@@ -69,7 +70,7 @@ func (s *Service) Paid(ctx context.Context, who, key string, id int64, email str
 		var was bool
 		err := tx.QueryRow(ctx, `SELECT state, paid_at IS NOT NULL FROM game_players WHERE game_id = $1 AND email = $2`,
 			id, email).Scan(&state, &was)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && (state != In || email == g.ProposedBy) {
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && (state != In || email == g.BookedBy) {
 			return nil, ErrNotPlaying
 		}
 		if err != nil || was == paid {
@@ -82,7 +83,7 @@ func (s *Service) Paid(ctx context.Context, who, key string, id int64, email str
 		}
 		// Whoever booked hears when someone says they paid; not of what
 		// they said themselves, nor of a payment taken back.
-		if !paid || who == g.ProposedBy {
+		if !paid || who == g.BookedBy {
 			return nil, nil
 		}
 		return []Event{{Kind: EventPaid, Who: email}}, nil

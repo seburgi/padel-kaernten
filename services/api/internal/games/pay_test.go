@@ -111,3 +111,86 @@ func TestPaid(t *testing.T) {
 		t.Errorf("old game: %v", err)
 	}
 }
+
+// Someone in booked for whoever proposed (Seb, 2026-12-03: the app books
+// at Padel Ten with his login on every game he is in): they are paid, and
+// whoever proposed owes like the others.
+func TestBook(t *testing.T) {
+	s, _, group := setup(t)
+	ctx := t.Context()
+	var got []string
+	s.Changed = func(_ context.Context, e games.Event) { got = append(got, e.Kind+" "+e.Who) }
+	g := propose(t, s, group)
+	for _, who := range []string{bert, carla, emil} {
+		if _, err := s.Answer(ctx, who, key(), g.ID, games.In); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Book(ctx, dora, key(), g.ID); !errors.Is(err, games.ErrForbidden) {
+		t.Errorf("dora, not in: %v", err)
+	}
+	if _, err := s.Book(ctx, stranger, key(), g.ID); !errors.Is(err, games.ErrNotFound) {
+		t.Errorf("stranger: %v", err)
+	}
+	got = nil
+	k := key()
+	booked, err := s.Book(ctx, bert, k, g.ID)
+	if err != nil || booked.State != games.Booked || booked.BookedBy != bert || booked.BookedAt == nil || !booked.Sees(bert) {
+		t.Fatalf("bert books: %+v %v", booked, err)
+	}
+	if _, err := s.Book(ctx, bert, k, g.ID); err != nil {
+		t.Errorf("replay: %v", err)
+	}
+	if _, err := s.Book(ctx, bert, key(), g.ID); err != nil {
+		t.Errorf("again: %v", err)
+	}
+	if _, err := s.Book(ctx, carla, key(), g.ID); !errors.Is(err, games.ErrClosed) {
+		t.Errorf("carla books it too: %v", err)
+	}
+	if !reflect.DeepEqual(got, []string{"booked " + bert}) {
+		t.Errorf("events: %q", got)
+	}
+
+	// Over: everyone but bert owes him, anna who proposed it too.
+	before := s.Now
+	s.Now = func() time.Time { return time.Date(2026, 10, 29, 19, 0, 0, 0, time.UTC) }
+	if g, _ = s.Get(ctx, anna, g.ID); !reflect.DeepEqual(games.Owing(g), []string{anna, carla, emil}) {
+		t.Errorf("owing: %v", games.Owing(g))
+	}
+	if list, _ := s.Upcoming(ctx, anna, group); len(list) != 1 {
+		t.Errorf("not listed while owed: %d", len(list))
+	}
+	if _, err := s.Paid(ctx, anna, key(), g.ID, carla, true); !errors.Is(err, games.ErrForbidden) {
+		t.Errorf("anna for carla: %v", err)
+	}
+	got = nil
+	if _, err := s.Paid(ctx, anna, key(), g.ID, anna, true); err != nil {
+		t.Errorf("anna pays: %v", err)
+	}
+	after, err := s.Paid(ctx, bert, key(), g.ID, carla, true)
+	if err != nil || !reflect.DeepEqual(games.Owing(after), []string{emil}) {
+		t.Errorf("bert for carla: %v %v", games.Owing(after), err)
+	}
+	if !reflect.DeepEqual(got, []string{"paid " + anna}) {
+		t.Errorf("paid events: %q", got)
+	}
+	s.Now = before
+
+	// Only whoever booked sets it back, and then whoever proposed books.
+	g2 := propose(t, s, group)
+	_, _ = s.Answer(ctx, bert, key(), g2.ID, games.In)
+	if _, err := s.Book(ctx, bert, key(), g2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Unbook(ctx, anna, key(), g2.ID); !errors.Is(err, games.ErrForbidden) {
+		t.Errorf("anna unbooks bert's booking: %v", err)
+	}
+	back, err := s.Unbook(ctx, bert, key(), g2.ID)
+	if err != nil || back.State != games.Proposed || back.BookedBy != anna {
+		t.Fatalf("bert unbooks: %+v %v", back, err)
+	}
+	mine, err := s.Book(ctx, anna, key(), g2.ID)
+	if err != nil || mine.BookedBy != anna {
+		t.Errorf("anna books: %+v %v", mine, err)
+	}
+}

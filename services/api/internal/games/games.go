@@ -93,8 +93,12 @@ type Game struct {
 	PriceCents *int
 	State      string
 	ProposedBy string
-	CreatedAt  time.Time
-	BookedAt   *time.Time
+	// BookedBy is whoever booked it, or is to book it: whoever proposed
+	// it, unless someone in booked it for them (Book). They paid the venue
+	// and are paid the shares.
+	BookedBy  string
+	CreatedAt time.Time
+	BookedAt  *time.Time
 	// Code is what to type in at the venue's door, when it gave one;
 	// empty when there is none. Only Sees may be shown it.
 	Code   string
@@ -126,7 +130,7 @@ const MaxCode = 40
 // Sees is whether viewer may be shown the game's access code: whoever
 // proposed it, and those in or waiting as reserve.
 func (g Game) Sees(viewer string) bool {
-	if viewer == g.ProposedBy {
+	if viewer == g.ProposedBy || viewer == g.BookedBy {
 		return true
 	}
 	for _, p := range g.Lineup {
@@ -225,7 +229,7 @@ const columns = `g.id, g.group_id, g.venue_id, g.venue_name, g.court, to_char(g.
 	g.start_min, g.minutes, g.players, g.price_cents, g.state, g.proposed_by, g.created_at, g.booked_at,
 	coalesce(g.code, ''), g.changed_at, coalesce(g.change_note, ''), coalesce(to_char(g.before_day, 'YYYY-MM-DD'), ''),
 	coalesce(g.before_start, 0), coalesce(g.before_minutes, 0), coalesce(g.before_venue_name, ''),
-	coalesce(g.before_court, ''), coalesce(g.cancel_note, ''), g.pay`
+	coalesce(g.before_court, ''), coalesce(g.cancel_note, ''), g.pay, coalesce(g.booked_by, g.proposed_by)`
 
 func scan(row pgx.Row) (Game, error) {
 	var g Game
@@ -233,7 +237,7 @@ func scan(row pgx.Row) (Game, error) {
 	var at *time.Time
 	err := row.Scan(&g.ID, &g.GroupID, &g.VenueID, &g.VenueName, &g.Court, &g.Day, &g.Start, &g.Minutes,
 		&g.Players, &g.PriceCents, &g.State, &g.ProposedBy, &g.CreatedAt, &g.BookedAt, &g.Code,
-		&at, &c.Note, &c.Day, &c.Start, &c.Minutes, &c.VenueName, &c.Court, &g.CancelNote, &g.Pay)
+		&at, &c.Note, &c.Day, &c.Start, &c.Minutes, &c.VenueName, &c.Court, &g.CancelNote, &g.Pay, &g.BookedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Game{}, ErrNotFound
 	}
@@ -562,7 +566,8 @@ func (s *Service) SetState(ctx context.Context, who, key string, id int64, state
 		_, err := tx.Exec(ctx, `
 			UPDATE games SET state = $2, booked_at = CASE WHEN $2 = 'booked' THEN coalesce(booked_at, now()) ELSE booked_at END,
 			       code = CASE WHEN $3::boolean THEN nullif($4, '') ELSE code END,
-			       cancel_note = nullif($5, '')
+			       cancel_note = nullif($5, ''),
+			       booked_by = CASE WHEN $2 = 'booked' THEN NULL ELSE booked_by END
 			 WHERE id = $1`, id, state, c != nil, deref(c), note)
 		if err != nil {
 			return nil, err
@@ -575,19 +580,48 @@ func (s *Service) SetState(ctx context.Context, who, key string, id int64, state
 	})
 }
 
+// Book marks a proposed game booked by who, who booked it at the venue:
+// whoever proposed it, or someone in it (Seb, 2026-12-03: the app books at
+// Padel Ten with his login on every game he is in). Whoever booked is then
+// paid the shares. A game booked already by who is left as it is;
+// ErrClosed when it is cancelled or booked by someone else.
+func (s *Service) Book(ctx context.Context, who, key string, id int64) (Game, error) {
+	return s.write(ctx, who, key, "game-book", id, nil, func(tx pgx.Tx, g Game) ([]Event, error) {
+		if g.State == Booked && g.BookedBy == who {
+			return nil, nil
+		}
+		if g.State != Proposed {
+			return nil, ErrClosed
+		}
+		if err := lineup(ctx, tx, &g); err != nil {
+			return nil, err
+		}
+		if who != g.ProposedBy && !slices.ContainsFunc(g.Lineup, func(p Player) bool { return p.Email == who && p.State == In }) {
+			return nil, ErrForbidden
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE games SET state = 'booked', booked_at = coalesce(booked_at, now()),
+			       booked_by = CASE WHEN proposed_by = $2 THEN NULL ELSE $2 END, cancel_note = NULL
+			 WHERE id = $1`, id, who); err != nil {
+			return nil, err
+		}
+		return []Event{{Kind: EventBooked, Who: who}}, nil
+	})
+}
+
 // Unbook sets a booked game back to proposed once its booking at the
 // venue is cancelled: no longer booked, no access code; who is in stays
-// in. Only whoever proposed it may (Seb, 2026-12-02: cancelling at Padel
+// in. Only whoever booked it may (Seb, 2026-12-02: cancelling at Padel
 // Ten from the app). ErrClosed unless it is booked.
 func (s *Service) Unbook(ctx context.Context, who, key string, id int64) (Game, error) {
 	return s.write(ctx, who, key, "game-unbook", id, nil, func(tx pgx.Tx, g Game) ([]Event, error) {
-		if g.ProposedBy != who {
+		if g.BookedBy != who {
 			return nil, ErrForbidden
 		}
 		if g.State != Booked {
 			return nil, ErrClosed
 		}
-		if _, err := tx.Exec(ctx, `UPDATE games SET state = 'proposed', booked_at = NULL, code = NULL WHERE id = $1`, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE games SET state = 'proposed', booked_at = NULL, code = NULL, booked_by = NULL WHERE id = $1`, id); err != nil {
 			return nil, err
 		}
 		return []Event{{Kind: EventUnbooked, Who: who}}, nil

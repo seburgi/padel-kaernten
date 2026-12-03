@@ -494,6 +494,9 @@ func gameOut(g games.Game, grp groups.Group, venues []games.Venue, w games.Windo
 			out.Link = link(v.Links, g.Day)
 		}
 	}
+	if g.State == games.Booked {
+		out.BookedBy = &gen.Person{Email: g.BookedBy, Name: name[g.BookedBy]}
+	}
 	if g.Code != "" && g.Sees(viewer) {
 		out.Code = &g.Code
 	}

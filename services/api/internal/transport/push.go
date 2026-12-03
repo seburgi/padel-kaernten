@@ -105,6 +105,7 @@ func (h *Handler) notifyTask(w http.ResponseWriter, r *http.Request) {
 // GameChanged tells the people a game's event concerns, through the
 // queue (docs/design/notify.md). It never fails the write that caused it.
 func (h *Handler) GameChanged(ctx context.Context, e games.Event) {
+	auto := h.autoBook(ctx, e)
 	if h.Queue == nil {
 		return
 	}
@@ -113,7 +114,7 @@ func (h *Handler) GameChanged(ctx context.Context, e games.Event) {
 		h.Log.ErrorContext(ctx, "notify: reading the group", "error", err, "game", e.Game.ID)
 		return
 	}
-	m, ok := gameMessage(e, grp)
+	m, ok := gameMessage(e, grp, auto)
 	if !ok {
 		return
 	}
@@ -125,8 +126,9 @@ func (h *Handler) GameChanged(ctx context.Context, e games.Event) {
 }
 
 // gameMessage is what an event says, in German, and to whom; false when
-// nobody needs to hear it.
-func gameMessage(e games.Event, grp groups.Group) (notify.Message, bool) {
+// nobody needs to hear it. auto is the app booking the game by itself
+// (autobook.go), which whoever proposed it hears instead of "book now".
+func gameMessage(e games.Event, grp groups.Group, auto bool) (notify.Message, bool) {
 	g := e.Game
 	name := names(grp)
 	who := func(email string) string {
@@ -151,6 +153,9 @@ func gameMessage(e games.Event, grp groups.Group) (notify.Message, bool) {
 		to = []string{g.ProposedBy}
 		m.Title = "Ihr seid " + countWord(g.Players)
 		m.Body = fmt.Sprintf("%s in %s: %s hat zugesagt. Jetzt buchen.", when, g.VenueName, who(e.Who))
+		if auto {
+			m.Body = fmt.Sprintf("%s in %s: %s hat zugesagt. Die App bucht jetzt selbst, du musst nichts tun.", when, g.VenueName, who(e.Who))
+		}
 	case games.EventMovedUp:
 		to = []string{e.Who}
 		m.Title = "Du bist nachgerückt"
@@ -158,14 +163,14 @@ func gameMessage(e games.Event, grp groups.Group) (notify.Message, bool) {
 	case games.EventBooked:
 		to = lineup(g, games.In)
 		m.Title = "Gebucht: " + when
-		m.Body = fmt.Sprintf("%s, %s. %s hat gebucht.", g.VenueName, g.Court, who(g.ProposedBy))
+		m.Body = fmt.Sprintf("%s, %s. %s hat gebucht.", g.VenueName, g.Court, who(g.BookedBy))
 		if g.Code != "" {
 			m.Body += " Den Zugangscode findest du im Spiel."
 		}
 	case games.EventUnbooked:
 		to = lineup(g, games.In, games.Reserve)
 		m.Title = "Nicht mehr gebucht: " + when
-		m.Body = fmt.Sprintf("%s hat den Platz in %s storniert. Das Spiel steht wieder als Vorschlag.", who(g.ProposedBy), g.VenueName)
+		m.Body = fmt.Sprintf("%s hat den Platz in %s storniert. Das Spiel steht wieder als Vorschlag.", who(e.Who), g.VenueName)
 	case games.EventCode:
 		// Never the code itself: a Mitteilung shows on a locked phone.
 		to = lineup(g, games.In, games.Reserve)
@@ -201,7 +206,7 @@ func gameMessage(e games.Event, grp groups.Group) (notify.Message, bool) {
 		m.Title = "Nicht mehr dabei: " + when
 		m.Body = fmt.Sprintf("%s hat dich aus dem Spiel in %s genommen.", who(g.ProposedBy), g.VenueName)
 	case games.EventPaid:
-		to = []string{g.ProposedBy}
+		to = []string{g.BookedBy}
 		m.Kind = notify.KindPay
 		m.Title = who(e.Who) + " hat bezahlt"
 		m.Body = fmt.Sprintf("Spiel %s in %s.", when, g.VenueName)

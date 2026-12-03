@@ -114,7 +114,7 @@ anyone else's.
   An account that signs in to eTennis with Google or Apple has no password
   and cannot be used.
 - **Who**: the owner alone (`OWNER_EMAIL`), on a proposed game they
-  proposed at a venue with `"booking": true` in venues.json (only eTennis
+  proposed or are in (Seb, 2026-12-03: also the others' games he plays) at a venue with `"booking": true` in venues.json (only eTennis
   ones; today Padel Ten), whose day is not over. The game then carries
   `canBook`, and the app shows "Bei Padel Ten buchen" beside "Gebucht".
   Everyone else gets no button and 403 from the API.
@@ -171,8 +171,8 @@ anyone else's.
   the site's own words. On success the game is marked booked (the push
   tells those in); if that fails after the site booked, the log says
   `booked at the venue but not marked booked`.
-- **Cancelling at Padel Ten** (Seb, 2026-12-02). On a booked game of his
-  there, Seb alone (`canCancel`) gets "Bei Padel Ten stornieren". The
+- **Cancelling at Padel Ten** (Seb, 2026-12-02). On a game he booked
+  there (`booked_by`, or his own proposal), Seb alone (`canCancel`) gets "Bei Padel Ten stornieren". The
   day's page has the reservation as a `res` cell with its `data-id`; the
   page's scripts are static and public (`/js/setup.js`): a click on it
   calls `initReservation` (`POST /ajax/reservation/init` with `c`,
@@ -200,6 +200,26 @@ anyone else's.
     those in and waiting hear "Nicht mehr gebucht" (decided by Seb); if
     that fails after the site cancelled, the log says `cancelled at the
     venue but not set back`. Never within 24 hours (409 `too-late`).
+- **Booking by itself** (Seb, 2026-12-03: "bei Spielen wo ich dabei bin
+  automatisch die Buchung übernehmen, wenn 4 Spieler beisammen sind";
+  `transport/autobook.go`). When an answer fills a game (event `full`, or
+  `moved-up`) that is proposed, at a venue the app books at, with every
+  place taken by someone in and the owner among them (`wantsAuto`), the
+  API puts a task on the queue padel-notify that comes back to `POST
+  /tasks/book` (only the API's own account, as `/tasks/notify`): a queue
+  because Cloud Run takes the CPU away once the answer is out, and a
+  booking takes seconds. The task reads the game again, books it as
+  "Jetzt buchen" does and marks it booked by the owner (`games.Book`,
+  `booked_by`, migration 0015), so the shares go to him. Whoever proposed
+  it hears "Die App bucht jetzt selbst, du musst nichts tun" instead of
+  "Jetzt buchen"; the others hear "Gebucht" as usual; the owner hears
+  "Automatisch gebucht" or "Nicht automatisch gebucht" with why (court
+  gone, Padel Ten's own words, no answer). Within 24 hours of the game it
+  books nothing and tells the owner to book himself. It never tries
+  another court or time. The task always answers 204 once it ran, so the
+  queue never books twice; a second task finds the game booked. Games
+  that were full before this existed are left until something fills them
+  again.
 - **Never within 24 hours** of the game (Seb, 2026-12-02): Padel Ten
   cancels for free only until then, so the API answers 409 `too-late`
   and the sheet has no "Jetzt buchen". Test bookings are always several
@@ -225,6 +245,12 @@ anyone else's.
 
 ## Traps
 
+- **A game the app booked for Seb stays the proposer's to change.** If
+  whoever proposed it calls it off ("Spiel absagen"), the reservation at
+  Padel Ten stays; Seb hears "Abgesagt" like everyone in and cancels on
+  Padel Ten's page (the app's cancel takes booked games only). And if they
+  tap "Gebucht" while the app books, the task finds the game booked and
+  stops, but a booking already sent stays.
 - **The sites change without notice.** Eversports' `/api/slot` changed its
   shape once already. The tests read saved pages (`testdata/`, names
   removed); when a site changes, save a new page there and fix the reader.

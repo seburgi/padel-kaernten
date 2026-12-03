@@ -4,7 +4,9 @@
 
 - **What people hear of** (`internal/transport/push.go`, `gameMessage`):
   a proposed game (every member of the group but whoever proposed it), a
-  game that is full (whoever proposed it: now book), moving up from
+  game that is full (whoever proposed it: now book, or that the app books
+  by itself; the owner then hears "Automatisch gebucht" or why not,
+  `autobook.go`), moving up from
   reserve (whoever moved up), booked (whoever is in; "Den Zugangscode
   findest du im Spiel" when there is one), an access code entered or
   changed on a booked game (whoever is in or a reserve; never the code

@@ -44,6 +44,8 @@ func Router(h *Handler, dist string) http.Handler {
 	r.Post("/nudge", h.nudgeTask)
 	// Web Push: the queue's tasks come back here (notify.Path).
 	r.Post(notify.Path, h.notifyTask)
+	// The app booking by itself when four are in, from the same queue.
+	r.Post(BookPath, h.bookTask)
 	// The sign-in stand-in, on a laptop only (localgateway).
 	if h.Gateway != nil && h.Gateway.Local != nil {
 		r.Handle(localgateway.Path+"*", h.Gateway.Local)
