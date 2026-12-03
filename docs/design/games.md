@@ -84,7 +84,11 @@
   venues, like Padel Ten, send a code to type in at the door. Whoever
   proposed the game enters it in the sheet that "Gebucht" opens (`PATCH`
   with `state` booked and `code`) or later on its own (`code` alone,
-  until the game's day is over; empty takes it away). At most 40
+  until the game's day is over; empty takes it away). Whoever booked it
+  may enter it too: when the app books with Seb's login, Padel Ten mails
+  the code to him alone, and "Automatisch gebucht" asks him to enter it
+  (Seb, 2026-12-03: the page never shows it, so it cannot arrive by
+  itself yet). At most 40
   characters, trimmed. The API hands `code` only to the proposer and
   those in or waiting as reserve (`Game.Sees`); other members of the
   group never get it. On a booked game it stands under the head, large,

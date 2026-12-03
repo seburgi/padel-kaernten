@@ -277,7 +277,9 @@ export function Game({ notify }: { notify?: ReactNode }) {
       {!g.payDue && !played && (
         <CodeCard
           g={g}
-          proposer={proposer}
+          // Whoever booked enters it too: Padel Ten mails Seb the code when
+          // the app booked with his login.
+          proposer={proposer || g.bookedBy?.email === email}
           onEdit={() => {
             saveCode.reset();
             setCodeSheet("edit");

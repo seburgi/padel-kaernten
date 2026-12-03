@@ -174,7 +174,7 @@ func (h *Handler) runAutoBook(ctx context.Context, job bookJob) {
 		left = " Guthaben danach: " + euroText(*done.Credit-*g.PriceCents) + "."
 	}
 	h.tellOwner(ctx, "booked-"+tag, g, "Automatisch gebucht: "+when,
-		fmt.Sprintf("%s, %s. Bezahlt mit deinem Spielguthaben; die Anteile kommen nach dem Spiel auf die Konten.%s", g.VenueName, g.Court, left))
+		fmt.Sprintf("%s, %s. Bezahlt mit deinem Spielguthaben; die Anteile kommen nach dem Spiel auf die Konten.%s Trag bitte den Türcode aus der Mail von %s im Spiel ein.", g.VenueName, g.Court, left, g.VenueName))
 }
 
 // autoFailure is why the app could not book g, for the owner.

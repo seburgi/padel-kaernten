@@ -252,6 +252,14 @@ func TestAutoBook(t *testing.T) {
 	if w := a.do(a.as(anna, "GET", other, "")); !strings.Contains(w.Body.String(), fmt.Sprintf(`"bookedBy":{"email":%q`, seb)) {
 		t.Errorf("not booked by seb: %s", w.Body)
 	}
+	// Padel Ten mails Seb the code: he enters it, though he does not play;
+	// Markus, who plays, may not.
+	if w := a.send(markus, "PATCH", other, `{"code":"4711"}`); w.Code != 403 {
+		t.Errorf("markus enters the code: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(seb, "PATCH", other, `{"code":"4711"}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"code":"4711"`) {
+		t.Errorf("seb enters the code: %d %s", w.Code, w.Body)
+	}
 
 	// Less than 24 hours before: no task, Seb hears to book himself.
 	soon := propose(anna, 3)

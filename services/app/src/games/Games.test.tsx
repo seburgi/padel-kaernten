@@ -355,6 +355,25 @@ describe("Fits", () => {
 });
 
 describe("Game", () => {
+  it("lets Seb enter the code of a game the app booked for him", async () => {
+    serve({
+      "GET /api/v1/me": () => answer(200, seb),
+      "GET /api/v1/games/7": () =>
+        answer(
+          200,
+          game({
+            proposedBy: anna,
+            bookedBy: seb,
+            state: "booked",
+            lineup: [{ ...anna, state: "in" }],
+          }),
+        ),
+      "GET /api/v1/groups/1": () => answer(200, group),
+    });
+    at("/games/7", <Game notify={<p>Mitteilungen?</p>} />, "/games/:id");
+    expect(await screen.findByRole("button", { name: "Code eintragen" })).toBeInTheDocument();
+  });
+
   it("says the app books it, when it does", async () => {
     serve({
       "GET /api/v1/me": () => answer(200, anna),

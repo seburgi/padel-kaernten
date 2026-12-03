@@ -646,7 +646,8 @@ func (s *Service) Unbook(ctx context.Context, who, key string, id int64) (Game, 
 }
 
 // SetCode keeps code as the game's access code, empty to take it away;
-// only whoever proposed the game may, until its day is over. A code
+// whoever proposed the game may, and whoever booked it (the app books with
+// Seb's login and Padel Ten mails him the code), until its day is over. A code
 // entered or changed on a booked game tells those playing (EventCode).
 func (s *Service) SetCode(ctx context.Context, who, key string, id int64, code string) (Game, error) {
 	clean, err := cleanCode(code)
@@ -655,7 +656,8 @@ func (s *Service) SetCode(ctx context.Context, who, key string, id int64, code s
 	}
 	today := s.Window().Today
 	return s.write(ctx, who, key, "game-code", id, clean, func(tx pgx.Tx, g Game) ([]Event, error) {
-		if err := mayChange(g, who, today); err != nil {
+		booker := g.State == Booked && g.BookedBy == who && who != ""
+		if err := mayChange(g, who, today); err != nil && (!booker || !errors.Is(err, ErrForbidden)) {
 			return nil, err
 		}
 		return setCode(ctx, tx, g, clean)
