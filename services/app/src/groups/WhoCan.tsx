@@ -575,7 +575,7 @@ function DayBlocks({
         <p className="mt-2 text-sm text-ink-muted">
           Wo ein Platz frei ist, schlägst du die Zeit unter{" "}
           <Link to={`/groups/${group}/fits`} className={link}>
-            Wann passt es für vier?
+            Wann passt es?
           </Link>{" "}
           vor.
         </p>

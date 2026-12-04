@@ -45,7 +45,7 @@ type HalfHour struct {
 func Fours(venues, outside []Venue, people []Person, need int, w Window) []HalfHour {
 	var fits []Fit
 	for _, m := range Durations {
-		f, _ := all(venues, people, m, need, w)
+		f, _ := All(venues, people, m, need, w)
 		fits = append(fits, f...)
 	}
 	days := map[string]bool{}

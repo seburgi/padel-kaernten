@@ -337,9 +337,10 @@ func (n *nudger) fits(ahead []games.Game) error {
 		if err != nil {
 			return err
 		}
-		fits, _ := games.Fits(venues, ps, 90, games.Players, n.w)
+		all, _ := games.All(venues, ps, 90, games.Players, n.w)
+		fits, _ := games.Top(played(ahead, id, all, games.Players), nil)
 		name := names(grp)
-		for _, f := range played(ahead, id, fits, games.Players) {
+		for _, f := range fits {
 			if f.Day > last {
 				continue
 			}

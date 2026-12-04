@@ -3,6 +3,7 @@ package transport_test
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -151,10 +152,25 @@ func TestNudge(t *testing.T) {
 		t.Errorf("a day with a game sent %v", sent)
 	}
 	// The app shows no times that day either, in that group; in the first,
-	// Seb plays in the second group's game on d2, so three are left: none.
-	for _, grp := range []string{second, group} {
-		if w := a.do(a.as(seb, "GET", grp+"/fits?minutes=90", "")); w.Code != 200 || strings.Contains(w.Body.String(), d2) {
-			t.Errorf("fits on a day with a game in %s: %d %s", grp, w.Code, w.Body)
+	// Seb plays in the second group's game on d2, so three are left: no fit
+	// for four, only times for three, without Seb.
+	if w := a.do(a.as(seb, "GET", second+"/fits?minutes=90", "")); w.Code != 200 || strings.Contains(w.Body.String(), d2) {
+		t.Errorf("fits on a day with a game in the group: %d %s", w.Code, w.Body)
+	}
+	w = a.do(a.as(seb, "GET", group+"/fits?minutes=90", ""))
+	var left struct {
+		Fits, Nearly []json.RawMessage
+		Fewer        []struct {
+			Day string
+			Can []struct{ Email string }
+		}
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &left); err != nil || len(left.Fits)+len(left.Nearly) != 0 || len(left.Fewer) == 0 {
+		t.Fatalf("fits with Seb playing elsewhere: %d %s", w.Code, w.Body)
+	}
+	for _, f := range left.Fewer {
+		if f.Day == d2 && (len(f.Can) != 3 || slices.ContainsFunc(f.Can, func(p struct{ Email string }) bool { return p.Email == seb })) {
+			t.Errorf("Seb counted while playing elsewhere: %+v", f)
 		}
 	}
 

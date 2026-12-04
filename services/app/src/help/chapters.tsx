@@ -194,12 +194,13 @@ export const CHAPTERS: Chapter[] = [
         <p>
           Ist oben auf Spielen eine Gruppe gewählt, öffnet {b("Spiel vorschlagen")} die nächsten
           Zeiten, zu denen vier von euch können und ein Platz frei ist, für 60, 90 oder 120 Minuten.
-          Darunter öffnet {b("Alle Zeiten")} {b("Wann passt es für vier?")} mit allen, nach Tagen,
-          mit Preis pro Kopf; {b("Freien Platz selbst wählen")} führt zu den Plätzen, wo ein Tipp
-          auf eine Startzeit die Gruppe fragt. Unter {b("Fast: eine Person fehlt")} stehen Zeiten,
-          zu denen drei können und jemand den Tag noch nicht eingetragen hat. Die Person könnt ihr
-          fragen, oder du schlägst die Zeit gleich vor, und ein Platz bleibt frei, bis jemand
-          zusagt.
+          Darunter öffnet {b("Alle Zeiten")} {b("Wann passt es?")} mit allen, nach Tagen, mit Preis
+          pro Kopf; {b("Freien Platz selbst wählen")} führt zu den Plätzen, wo ein Tipp auf eine
+          Startzeit die Gruppe fragt. Unter {b("Vier können")} stehen dort die Zeiten für vier,
+          darunter unter {b("Drei können")} und {b("Zwei können")} die, zu denen nur drei oder zwei
+          können. Hat jemand den Tag noch nicht eingetragen, steht dabei, wen ihr fragen könnt. Du
+          kannst so eine Zeit auch gleich vorschlagen, und die freien Plätze bleiben offen, bis
+          jemand zusagt.
         </p>
         <p>
           {b("Wer kann wann")}, im selben Blatt und unter Spiel vorschlagen, führt auf eine eigene
@@ -277,7 +278,7 @@ export const CHAPTERS: Chapter[] = [
     shots: [
       {
         name: "spiele-passt",
-        alt: "Wann passt es für vier?: Dauer 60, 90 oder 120 Minuten, wo die Gruppe spielt, darunter passende Zeiten mit Anlage, Preis pro Kopf, wer kann, und Vorschlagen.",
+        alt: "Wann passt es?: Dauer 60, 90 oder 120 Minuten, wo die Gruppe spielt, darunter unter Vier können passende Zeiten mit Anlage, Preis pro Kopf, wer kann, und Vorschlagen.",
       },
       {
         name: "wer-kann",
@@ -285,7 +286,7 @@ export const CHAPTERS: Chapter[] = [
       },
       {
         name: "spiele-fast",
-        alt: "Fast: eine Person fehlt: drei können, die App sagt, wen ihr fragen könnt, und Vorschlagen.",
+        alt: "Drei können: Zeiten, zu denen drei können, die App sagt, wen ihr fragen könnt, und Vorschlagen.",
       },
       {
         name: "spiel",

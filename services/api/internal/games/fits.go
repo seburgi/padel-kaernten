@@ -78,14 +78,77 @@ type Window struct {
 // free for the whole game (docs/design/games.md), and the near misses one
 // short of need with members to ask. Pure: everything comes in.
 func Fits(venues []Venue, people []Person, minutes, need int, w Window) (fits, nearly []Fit) {
-	fits, nearly = all(venues, people, minutes, need, w)
+	return Top(All(venues, people, minutes, need, w))
+}
+
+// Top orders fits and near misses and keeps at most MaxFits and MaxNearly.
+// Whoever leaves some out first (a day's game, transport's played) does so
+// between All and Top, so the limit never hides a later day.
+func Top(fits, nearly []Fit) ([]Fit, []Fit) {
 	order(fits)
 	order(nearly)
 	return limit(fits, MaxFits), limit(nearly, MaxNearly)
 }
 
-// all is every fit and near miss, unordered and without a limit.
-func all(venues []Venue, people []Person, minutes, need int, w Window) (fits, nearly []Fit) {
+// All is every fit and near miss, unordered and without a limit.
+func All(venues []Venue, people []Person, minutes, need int, w Window) (fits, nearly []Fit) {
+	walk(venues, people, minutes, w, func(f Fit, ask []string) bool {
+		switch {
+		case len(f.Can) >= need:
+			fits = append(fits, f)
+		case len(f.Can) == need-1 && len(ask) > 0:
+			f.Ask = ask
+			nearly = append(nearly, f)
+		default:
+			return false
+		}
+		return true
+	})
+	return fits, nearly
+}
+
+// Every is each start at least least members can play, on one court a
+// venue and start, with Ask set: who drives there and entered nothing for
+// the day. Unordered and without a limit; Fewer orders and cuts it.
+func Every(venues []Venue, people []Person, minutes, least int, w Window) []Fit {
+	out := []Fit{}
+	walk(venues, people, minutes, w, func(f Fit, ask []string) bool {
+		if len(f.Can) < least {
+			return false
+		}
+		f.Ask = ask
+		out = append(out, f)
+		return true
+	})
+	return out
+}
+
+// Fewer is the times fewer than need can play (Seb, 2026-12-04, feedback
+// #79: "alternativ 3, alternativ 2"): the fits of every with fewer than need
+// in Can, the most people first, then by when and price, at most MaxFits for
+// each count.
+func Fewer(every []Fit, need int) []Fit {
+	out := []Fit{}
+	for _, f := range every {
+		if len(f.Can) < need {
+			out = append(out, f)
+		}
+	}
+	order(out)
+	kept, count := []Fit{}, map[int]int{}
+	for _, f := range out {
+		if count[len(f.Can)] < MaxFits {
+			count[len(f.Can)]++
+			kept = append(kept, f)
+		}
+	}
+	return kept
+}
+
+// walk hands keep each free start of a court in the window with who can
+// and who to ask; the first court keep takes for a venue and start is the
+// only one asked about.
+func walk(venues []Venue, people []Person, minutes int, w Window, keep func(f Fit, ask []string) bool) {
 	seen := map[string]bool{}
 	for _, v := range venues {
 		if v.Failed {
@@ -111,20 +174,13 @@ func all(venues []Venue, people []Person, minutes, need int, w Window) (fits, ne
 					can, ask := who(people, v.ID, b.day, t, t+minutes)
 					f := Fit{Day: b.day, Start: t, Minutes: minutes, VenueID: v.ID, VenueName: v.Name,
 						Court: c.Name, PriceCents: price(b.parts, t, t+minutes), Can: can}
-					switch {
-					case len(can) >= need:
+					if keep(f, ask) {
 						seen[key] = true
-						fits = append(fits, f)
-					case len(can) == need-1 && len(ask) > 0:
-						seen[key] = true
-						f.Ask = ask
-						nearly = append(nearly, f)
 					}
 				}
 			}
 		}
 	}
-	return fits, nearly
 }
 
 type block struct {

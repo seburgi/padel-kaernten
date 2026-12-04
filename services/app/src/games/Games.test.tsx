@@ -148,7 +148,7 @@ describe("games helpers", () => {
 });
 
 describe("Fits", () => {
-  it("lists fits by day, near misses, and proposes one", async () => {
+  it("lists fits by day, then three and two, and proposes one", async () => {
     const calls: Sent[] = [];
     let gone = true;
     serve(
@@ -172,6 +172,12 @@ describe("Fits", () => {
                     }),
                   ],
             nearly: [fit({ start: 1200, can: [seb, anna, markus], ask: [lisa, eva] })],
+            fewer: [
+              fit({ start: 1200, can: [seb, anna, markus], ask: [lisa, eva] }),
+              ...[1080, 1110, 1140, 1170, 1200, 1230].map((start) =>
+                fit({ day: "2026-10-31", start, can: [seb, anna], ask: [] }),
+              ),
+            ],
           }),
         "GET /api/v1/groups/1": () => answer(200, group),
         "POST /api/v1/groups/1/games": () => {
@@ -185,12 +191,15 @@ describe("Fits", () => {
       calls,
     );
     const { router } = at("/groups/1/fits", <Fits />, "/groups/:id/fits");
-    expect(
-      await screen.findByRole("heading", { name: "Wann passt es für vier?" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Wann passt es?" })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "← Padel Kärnten" })).toBeInTheDocument();
-    const days = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(days.slice(0, 2)).toEqual(["Do 29.10.", "Fr 30.10."]);
+    const parts = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(parts).toEqual(["Vier können", "Drei können", "Zwei können"]);
+    const four = screen.getByRole("region", { name: "Vier können" });
+    const days = within(four)
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent);
+    expect(days).toEqual(["Do 29.10.", "Fr 30.10."]);
     // The same time and people at two venues is one card, the cheaper first.
     expect(screen.getAllByText("4 können: Seb, Anna, markus, Lisa")).toHaveLength(2);
     const both = screen.getByText("2 Anlagen frei").closest("li")!;
@@ -204,6 +213,11 @@ describe("Fits", () => {
     ]);
     expect(screen.getAllByText("2 Anlagen frei")).toHaveLength(1);
     expect(screen.getByText(/Frag Lisa oder Eva/)).toBeInTheDocument();
+    // Two start short: five of six times, then all.
+    const two = screen.getByRole("region", { name: "Zwei können" });
+    expect(within(two).getAllByText("2 können: Seb, Anna")).toHaveLength(5);
+    await userEvent.click(within(two).getByRole("button", { name: "Alle 6 Zeiten zeigen" }));
+    expect(within(two).getAllByText("2 können: Seb, Anna")).toHaveLength(6);
     // A fresh snapshot is not asked for again.
     expect(calls.some((c) => c.url.pathname === "/api/v1/slots/refresh")).toBe(false);
 
@@ -227,7 +241,7 @@ describe("Fits", () => {
     expect(posts[0]!.headers.get("Idempotency-Key")).toBe(posts[1]!.headers.get("Idempotency-Key"));
   });
 
-  it("proposes a near miss, with the fourth place left open", async () => {
+  it("proposes a time for three, with the fourth place left open", async () => {
     const calls: Sent[] = [];
     let gone = true;
     serve(
@@ -238,6 +252,7 @@ describe("Fits", () => {
             need: 4,
             fits: [],
             nearly: [fit({ start: 1200, can: [seb, anna, markus], ask: [lisa] })],
+            fewer: [fit({ start: 1200, can: [seb, anna, markus], ask: [lisa] })],
           }),
         "GET /api/v1/groups/1": () => answer(200, group),
         "POST /api/v1/groups/1/games": () => {
@@ -252,9 +267,10 @@ describe("Fits", () => {
     );
     const { router } = at("/groups/1/fits", <Fits />, "/groups/:id/fits");
     expect(await screen.findByText(/bleibt ein Platz frei/)).toBeInTheDocument();
+    expect(screen.getByText(/Gerade passt nichts für vier/)).toBeInTheDocument();
     const name = "Do 29.10. 20:00 in Padel Villach zu dritt vorschlagen";
     await userEvent.click(screen.getByRole("button", { name }));
-    const near = screen.getByRole("heading", { name: "Fast: eine Person fehlt" }).parentElement!;
+    const near = screen.getByRole("region", { name: "Drei können" });
     expect(await within(near).findByText(/Der Platz ist inzwischen weg/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/games/7"));
@@ -270,15 +286,15 @@ describe("Fits", () => {
   it("changes the length, and says when nothing fits", async () => {
     serve({
       "GET /api/v1/groups/1/fits": () =>
-        answer(200, { takenAt: fresh(), need: 4, fits: [], nearly: [] }),
+        answer(200, { takenAt: fresh(), need: 4, fits: [], nearly: [], fewer: [] }),
       "GET /api/v1/groups/1": () => problem(500, "internal"),
     });
     at("/groups/1/fits", <Fits />, "/groups/:id/fits");
-    expect(await screen.findByText(/Gerade passt nichts für vier/)).toBeInTheDocument();
+    expect(await screen.findByText(/nicht einmal für zwei/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "120 Min" }));
     expect(screen.getByRole("button", { name: "120 Min" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("link", { name: "← Gruppe" })).toBeInTheDocument();
-    expect(screen.queryByText(/Fast/)).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
   });
 
   it("asks the venues again when the courts are old or missing", async () => {
@@ -288,7 +304,7 @@ describe("Fits", () => {
       {
         "GET /api/v1/groups/1/fits": () =>
           snapshot
-            ? answer(200, { takenAt: fresh(), need: 4, fits: [fit()], nearly: [] })
+            ? answer(200, { takenAt: fresh(), need: 4, fits: [fit()], nearly: [], fewer: [] })
             : problem(503, "no-snapshot"),
         "GET /api/v1/groups/1": () => answer(200, group),
         "POST /api/v1/slots/refresh": () => {
@@ -310,7 +326,13 @@ describe("Fits", () => {
       {
         "GET /api/v1/groups/1/fits": () =>
           up
-            ? answer(200, { takenAt: "2026-10-28T06:00:00Z", need: 4, fits: [], nearly: [] })
+            ? answer(200, {
+                takenAt: "2026-10-28T06:00:00Z",
+                need: 4,
+                fits: [],
+                nearly: [],
+                fewer: [],
+              })
             : problem(500, "internal"),
         "GET /api/v1/groups/1": () => answer(200, group),
         "POST /api/v1/slots/refresh": () => {
@@ -333,7 +355,7 @@ describe("Fits", () => {
   it("says where the group plays, and where to change it", async () => {
     serve({
       "GET /api/v1/groups/1/fits": () =>
-        answer(200, { takenAt: fresh(), need: 4, fits: [], nearly: [] }),
+        answer(200, { takenAt: fresh(), need: 4, fits: [], nearly: [], fewer: [] }),
       "GET /api/v1/groups/1": () => answer(200, { ...group, area: "halle" }),
     });
     at("/groups/1/fits", <Fits />, "/groups/:id/fits");

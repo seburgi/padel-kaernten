@@ -152,6 +152,56 @@ func TestFits_limits(t *testing.T) {
 	}
 }
 
+func TestFewer(t *testing.T) {
+	people := []games.Person{
+		person(anna, nil, evening(1020, 1260)),
+		person(bert, []string{"villach"}, evening(1080, 1260)),
+		person(carla, nil, evening(1080, 1200)),
+		person(dora, nil, evening(1110, 1260)),
+		person(stranger, nil, nil), // entered nothing
+	}
+	w := games.Window{Today: "2026-10-29", NotBefore: 1050}
+	every := games.Every([]games.Venue{villach()}, people, 90, 2, w)
+	for _, f := range every {
+		if len(f.Can) < 2 {
+			t.Fatalf("fewer than two: %+v", f)
+		}
+		if !reflect.DeepEqual(f.Ask, []string{stranger}) {
+			t.Errorf("ask on every fit: %+v", f)
+		}
+	}
+	fewer := games.Fewer(every, 4)
+	if len(fewer) == 0 {
+		t.Fatal("no fits for three or two")
+	}
+	for i, f := range fewer {
+		if len(f.Can) >= 4 {
+			t.Errorf("four belong to the fits: %+v", f)
+		}
+		if i > 0 {
+			a := fewer[i-1]
+			if len(a.Can) < len(f.Can) || len(a.Can) == len(f.Can) && a.Start > f.Start {
+				t.Fatalf("order at %d: %+v then %+v", i, a, f)
+			}
+		}
+	}
+	// 18:00–19:30 Anna, Bert and Carla can; later only Anna, Bert and Dora.
+	if fewer[0].Start != 1080 || len(fewer[0].Can) != 3 {
+		t.Errorf("first: %+v", fewer[0])
+	}
+
+	// At most MaxFits for each count.
+	var many []games.Fit
+	for i := range games.MaxFits + 5 {
+		many = append(many, games.Fit{Day: "2026-10-29", Start: i, Can: []string{anna, bert, carla}},
+			games.Fit{Day: "2026-10-29", Start: i, Can: []string{anna, bert}})
+	}
+	cut := games.Fewer(many, 4)
+	if len(cut) != 2*games.MaxFits || len(cut[games.MaxFits].Can) != 2 {
+		t.Errorf("limit: %d", len(cut))
+	}
+}
+
 func setup(t *testing.T) (*games.Service, *pgxpool.Pool, int64) {
 	pool := testdb.Pool(t)
 	ctx := t.Context()

@@ -1,7 +1,7 @@
 // Spiel vorschlagen (Seb, 2026-11-18): the one way into proposing a game,
 // on Spielen with a group chosen. A sheet with the length, the group's
 // soonest times that fit for four (BestFits, bare), and the ways to look
-// further: Alle Zeiten (the group's Wann passt es für vier?), Wer kann
+// further: Alle Zeiten (the group's Wann passt es?), Wer kann
 // wann, and a free court of one's own choosing on Plätze, whose start
 // times ask the group (AskGroup).
 import { Sheet } from "@burgstaller/web/sheet";

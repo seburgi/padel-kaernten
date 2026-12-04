@@ -55,7 +55,7 @@
   icon, beside Neuigkeiten and the feedback button) on a wide screen, Mehr in
   the tab bar at the bottom of a phone (`/more`), and from a "So geht's" link
   where people get stuck: "Wann kann ich?" (`#zeiten`), Gruppen finden
-  and the empty "Deine Gruppen" (`#gruppen`), "Wann passt es für vier?"
+  and the empty "Deine Gruppen" (`#gruppen`), "Wann passt es?"
   (`#spiele`) and the Mitteilungen card (`#mitteilungen`). The slices
   link by path only; none imports `help` (ESLint).
 

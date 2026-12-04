@@ -131,7 +131,7 @@ describe("WhoCan", () => {
       "19:30–20:004Seb, Anna, markus, LisaZu wenige fahren hin. Frei wäre ein Platz in Padel Villach",
     );
     expect(sheet).toHaveTextContent("18:00–18:302Seb, AnnaKein Platz frei.18:30–19:00");
-    expect(within(sheet).getByRole("link", { name: "Wann passt es für vier?" })).toHaveAttribute(
+    expect(within(sheet).getByRole("link", { name: "Wann passt es?" })).toHaveAttribute(
       "href",
       "/groups/1/fits",
     );

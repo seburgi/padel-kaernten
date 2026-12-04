@@ -257,8 +257,8 @@ const shots = ({ group, game }) => [
   {
     name: "spiele-fast",
     path: `/groups/${group}/fits`,
-    from: "main section:has(h2:text-is('Fast: eine Person fehlt'))",
-    to: "main section:has(h2:text-is('Fast: eine Person fehlt')) >> li >> nth=1",
+    from: "main section:has(h2:text-is('Drei können'))",
+    to: "main section:has(h2:text-is('Drei können')) >> li >> nth=1",
   },
   {
     name: "spiel",

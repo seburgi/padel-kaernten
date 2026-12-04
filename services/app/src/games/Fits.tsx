@@ -1,5 +1,6 @@
-// Wann passt es für vier? (docs/design/games.md): the games the group's
-// times and the free courts allow, one tap from proposing one. The fits come
+// Wann passt es? (docs/design/games.md): the games the group's times and
+// the free courts allow, for four, else three or two, one tap from
+// proposing one. The fits come
 // from the latest snapshot, which a schedule refreshes every 30 minutes; one
 // an hour old (the schedule missed), or none, is refreshed once on opening,
 // as on the courts. A time free at several venues is one card with each
@@ -102,18 +103,35 @@ export function Fits() {
       </main>
     );
 
-  const days = groupByDay(fits.data?.fits ?? []);
-  // A near miss is proposed far below the fits, so its error shows there.
-  const shortOne = (propose.variables?.can.length ?? 4) < (fits.data?.need ?? 4);
+  const data = fits.data;
+  const tiers: Tier[] = data
+    ? [
+        { n: 4, title: "Vier können", list: data.fits },
+        {
+          n: 3,
+          title: "Drei können",
+          note: "Schlägst du so eine Zeit vor, bleibt ein Platz frei, bis jemand zusagt.",
+          list: data.fewer.filter((f) => f.can.length === 3),
+        },
+        {
+          n: 2,
+          title: "Zwei können",
+          note: "Zwei Plätze bleiben frei, bis jemand zusagt. Im Spiel kannst du die Plätze auch auf zwei stellen.",
+          list: data.fewer.filter((f) => f.can.length === 2),
+        },
+      ]
+    : [];
+  // A proposal's error shows in the part it was proposed from.
+  const failedIn = propose.isError ? Math.min(4, propose.variables?.can.length ?? 4) : 0;
   return (
     <main>
       <PageHead
-        title="Wann passt es für vier?"
+        title="Wann passt es?"
         back={{ to: `/groups/${id}`, label: group.data?.name ?? "Gruppe" }}
       >
-        Zeiten, zu denen vier von euch können und ein Platz frei ist.
-        {fits.data &&
-          ` Plätze laut Stand ${new Date(fits.data.takenAt).toLocaleTimeString("de-AT", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" })}.`}{" "}
+        Zeiten mit freiem Platz, zu denen vier von euch können, sonst drei oder zwei.
+        {data &&
+          ` Plätze laut Stand ${new Date(data.takenAt).toLocaleTimeString("de-AT", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" })}.`}{" "}
         <Link to="/help#spiele" className={link}>
           So geht’s
         </Link>
@@ -153,113 +171,149 @@ export function Fits() {
           </button>
         </div>
       )}
-      {propose.isError && !shortOne && (
-        <p role="alert" className="mb-3 text-sm text-danger-text">
-          {errorText(propose.error)}
-        </p>
-      )}
 
-      {fits.data && fits.data.fits.length === 0 && (
-        <div className={`${card} mb-4 p-4`}>
+      {data && data.fits.length === 0 && (
+        <div className={`${card} mb-6 p-4`}>
           <p className="mb-3">
-            Gerade passt nichts für vier. Je mehr ihr eintragt, wann ihr könnt, desto eher findet
-            sich etwas.
+            {data.fewer.length === 0
+              ? "Gerade passt nichts, nicht einmal für zwei."
+              : "Gerade passt nichts für vier."}{" "}
+            Je mehr ihr eintragt, wann ihr könnt, desto eher findet sich etwas.
           </p>
           <Link to="/availability" className={quiet}>
             Wann kann ich?
           </Link>
         </div>
       )}
-      {days.map(([day, list]) => (
-        <section key={day} className="mb-4">
-          <h2 className="mb-2 font-semibold">{dayLabel(day)}</h2>
-          <ul className="space-y-2">
-            {byTime(list).map((same) => {
-              const f = same[0]!;
-              return (
-                <li key={`${f.start}-${f.venueId}`} className={`${card} p-4`}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                    <span className="font-semibold">{span(f.start, f.minutes)}</span>
-                    {same.length > 1 && (
-                      <span className="text-sm text-ink-muted">{same.length} Anlagen frei</span>
-                    )}
-                  </div>
-                  <div className="mb-2 text-sm">
-                    {f.can.length} können: {f.can.map(shown).join(", ")}
-                  </div>
-                  <ul className="divide-y divide-line border-t border-line">
-                    {same.map((v) => (
-                      <li
-                        key={v.venueId}
-                        className="flex items-center justify-between gap-3 py-2 last:pb-0"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-semibold">{v.venueName}</div>
-                          <div className="text-sm text-ink-muted">
-                            {v.court}
-                            {v.perHead && ` · ${euros(v.perHead.amount)} pro Kopf`}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className={same.length > 1 ? quiet : primary}
-                          disabled={propose.isPending}
-                          aria-label={`${dayLabel(v.day)} ${clock(v.start)} in ${v.venueName} vorschlagen`}
-                          onClick={() => propose.mutate(v)}
-                        >
-                          Vorschlagen
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+      {tiers
+        .filter((t) => t.list.length > 0)
+        .map((t) => (
+          <TierSection
+            key={t.n}
+            tier={t}
+            busy={propose.isPending}
+            error={failedIn === t.n ? errorText(propose.error) : undefined}
+            onPropose={(f) => propose.mutate(f)}
+          />
+        ))}
+    </main>
+  );
+}
 
-      {fits.data && fits.data.nearly.length > 0 && (
-        <section className="mt-6">
-          <h2 className="mb-1 font-semibold">Fast: eine Person fehlt</h2>
-          <p className="mb-2 text-sm text-ink-muted">
-            Drei können. Wer für den Tag noch nichts eingetragen hat, könnte die vierte sein.
-            Schlägst du so eine Zeit vor, bleibt ein Platz frei, bis jemand zusagt.
-          </p>
-          {propose.isError && shortOne && (
-            <p role="alert" className="mb-2 text-sm text-danger-text">
-              {errorText(propose.error)}
-            </p>
-          )}
-          <ul className={`${card} divide-y divide-line`}>
-            {fits.data.nearly.map((f) => (
-              <li
-                key={`${f.day}-${f.venueId}-${f.start}`}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold">
-                    {dayLabel(f.day)} {span(f.start, f.minutes)} · {f.venueName}
-                  </div>
-                  <div className="text-ink-muted">
-                    {f.can.map(shown).join(", ")} können. Frag {f.ask.map(shown).join(" oder ")}.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className={quiet}
-                  disabled={propose.isPending}
-                  aria-label={`${dayLabel(f.day)} ${clock(f.start)} in ${f.venueName} zu dritt vorschlagen`}
-                  onClick={() => propose.mutate(f)}
-                >
-                  Vorschlagen
-                </button>
-              </li>
+type Tier = { n: 2 | 3 | 4; title: string; note?: string; list: Fit[] };
+
+/** How many times show for three or two before "Alle zeigen". */
+const SHORT = 5;
+const PLAYERS = { 4: "", 3: " zu dritt", 2: " zu zweit" };
+
+/**
+ * One part of the page (Seb, 2026-12-04, feedback #79): the times four
+ * can, else three, else two, by day. Three and two start short.
+ */
+function TierSection({
+  tier,
+  busy,
+  error,
+  onPropose,
+}: {
+  tier: Tier;
+  busy: boolean;
+  error?: string;
+  onPropose: (f: Fit) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const cards = groupByDay(tier.list).flatMap(([day, list]) =>
+    byTime(list).map((same) => ({ day, same })),
+  );
+  const visible = tier.n === 4 || open ? cards : cards.slice(0, SHORT);
+  const days = new Map<string, Fit[][]>();
+  for (const c of visible) days.set(c.day, [...(days.get(c.day) ?? []), c.same]);
+  return (
+    <section className="mb-6" aria-label={tier.title}>
+      <h2 className="mb-1 text-lg font-semibold">{tier.title}</h2>
+      {tier.note && <p className="mb-2 text-sm text-ink-muted">{tier.note}</p>}
+      {error && (
+        <p role="alert" className="mb-2 text-sm text-danger-text">
+          {error}
+        </p>
+      )}
+      {[...days.entries()].map(([day, list]) => (
+        <div key={day} className="mb-4">
+          <h3 className="mb-2 font-semibold text-ink-muted">{dayLabel(day)}</h3>
+          <ul className="space-y-2">
+            {list.map((same) => (
+              <TimeCard
+                key={`${same[0]!.start}-${same[0]!.venueId}`}
+                same={same}
+                players={PLAYERS[tier.n]}
+                busy={busy}
+                onPropose={onPropose}
+              />
             ))}
           </ul>
-        </section>
+        </div>
+      ))}
+      {visible.length < cards.length && (
+        <button type="button" className={quiet} onClick={() => setOpen(true)}>
+          Alle {cards.length} Zeiten zeigen
+        </button>
       )}
-    </main>
+    </section>
+  );
+}
+
+/** One time and who can, with every venue free then, cheapest first. */
+function TimeCard({
+  same,
+  players,
+  busy,
+  onPropose,
+}: {
+  same: Fit[];
+  players: string;
+  busy: boolean;
+  onPropose: (f: Fit) => void;
+}) {
+  const f = same[0]!;
+  return (
+    <li className={`${card} p-4`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="font-semibold">{span(f.start, f.minutes)}</span>
+        {same.length > 1 && (
+          <span className="text-sm text-ink-muted">{same.length} Anlagen frei</span>
+        )}
+      </div>
+      <div className={f.ask.length > 0 ? "text-sm" : "mb-2 text-sm"}>
+        {f.can.length} können: {f.can.map(shown).join(", ")}
+      </div>
+      {f.ask.length > 0 && (
+        <div className="mb-2 text-sm text-ink-muted">
+          Noch nichts eingetragen: Frag {f.ask.map(shown).join(" oder ")}.
+        </div>
+      )}
+      <ul className="divide-y divide-line border-t border-line">
+        {same.map((v) => (
+          <li key={v.venueId} className="flex items-center justify-between gap-3 py-2 last:pb-0">
+            <div className="min-w-0">
+              <div className="font-semibold">{v.venueName}</div>
+              <div className="text-sm text-ink-muted">
+                {v.court}
+                {v.perHead && ` · ${euros(v.perHead.amount)} pro Kopf`}
+              </div>
+            </div>
+            <button
+              type="button"
+              className={same.length > 1 ? quiet : primary}
+              disabled={busy}
+              aria-label={`${dayLabel(v.day)} ${clock(v.start)} in ${v.venueName}${players} vorschlagen`}
+              onClick={() => onPropose(v)}
+            >
+              Vorschlagen
+            </button>
+          </li>
+        ))}
+      </ul>
+    </li>
   );
 }
 

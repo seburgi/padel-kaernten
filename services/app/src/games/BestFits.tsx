@@ -4,7 +4,7 @@
 // on Spielen opens the whole list from every group in a sheet (Seb,
 // 2026-10-30: a link into one group's page made no sense there), shown only
 // when there is more than the three; on a group's page it is the group's
-// "Wann passt es für vier?".
+// "Wann passt es?".
 // In a group's Spiel vorschlagen sheet the same list stands bare, for the
 // length chosen there (Seb, 2026-11-18).
 // Times already proposed as a game are left out. 90 minutes, the default

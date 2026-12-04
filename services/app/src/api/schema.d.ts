@@ -468,7 +468,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Games of four the free courts and the members' times allow
+     * Games of four, or else three or two, the free courts and the members' times allow
      * @description Computed from the latest snapshot on each call, never stored. Members only; 404 no-group otherwise. The snapshot is never refreshed here: a schedule does every 30 minutes, and the app asks /slots/refresh. Only the courts of the group's area count (halle includes überdacht; a court of unknown area counts only for alle).
      */
     get: operations["listFits"];
@@ -1240,7 +1240,7 @@ export interface components {
       link?: string;
       /** @description The members free for the whole game, in the group's order. */
       can: components["schemas"]["Person"][];
-      /** @description On a near miss, members who entered nothing for the day, not even that it does not suit. */
+      /** @description On a near miss or a fit for fewer, members who drive there and entered nothing for the day, not even that it does not suit. */
       ask: components["schemas"]["Person"][];
     };
     Person: {
@@ -1259,6 +1259,8 @@ export interface components {
       fits: components["schemas"]["Fit"][];
       /** @description One short; ask lists who could still make it. */
       nearly: components["schemas"]["Fit"][];
+      /** @description Times three or two members can (fewer than need), most people first, then by day, start and price; at most 40 for each count. ask lists who drives there and entered nothing for the day. */
+      fewer: components["schemas"]["Fit"][];
     };
     FourList: {
       /**

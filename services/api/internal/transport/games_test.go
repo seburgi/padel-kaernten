@@ -56,10 +56,18 @@ func TestGames(t *testing.T) {
 			Ask []struct{ Email string }
 			Can []struct{ Email, Name string }
 		}
+		Fewer []struct {
+			Ask []struct{ Email string }
+			Can []struct{ Email string }
+		}
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &fits); w.Code != 200 || err != nil || fits.Need != 4 || len(fits.Fits) != 0 ||
 		len(fits.Nearly) == 0 || fits.Nearly[0].Ask[0].Email != lisa {
 		t.Fatalf("nearly: %d %s", w.Code, w.Body)
+	}
+	// The same times are there for three (feedback #79), with Lisa to ask.
+	if len(fits.Fewer) == 0 || len(fits.Fewer[0].Can) != 3 || fits.Fewer[0].Ask[0].Email != lisa {
+		t.Fatalf("fewer: %s", w.Body)
 	}
 	// Once Lisa says the day does not suit, nobody is left to ask.
 	_ = a.send(lisa, "PUT", "/api/v1/availability/days/"+tomorrow, `{"spans":[],"declined":true}`)
@@ -69,7 +77,8 @@ func TestGames(t *testing.T) {
 	_ = a.send(lisa, "PUT", "/api/v1/availability/days/"+tomorrow, `{"spans":[{"from":1080,"to":1260}]}`)
 	w = a.do(a.as(seb, "GET", group+"/fits?minutes=90", ""))
 	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"perHead":{"amount":1500,"currency":"EUR"}`) ||
-		!strings.Contains(body, `{"email":"anna@example.at","name":"Anna"}`) || !strings.Contains(body, `"link":"https://book.example/`) {
+		!strings.Contains(body, `{"email":"anna@example.at","name":"Anna"}`) || !strings.Contains(body, `"link":"https://book.example/`) ||
+		!strings.Contains(body, `"fewer":[]`) {
 		t.Fatalf("fits: %d %s", w.Code, body)
 	}
 	// Where the group plays, set by any member: überdacht counts as a hall.
@@ -250,5 +259,48 @@ func TestGames(t *testing.T) {
 	}
 	if w := a.do(a.as(anna, "GET", path, "")); w.Code != 200 || strings.Contains(w.Body.String(), `"link"`) {
 		t.Errorf("no snapshot: %d %s", w.Code, w.Body)
+	}
+}
+
+// A game on the first day leaves the later days' fits, though the first
+// day alone had more than the 40 fits shown (feedback #79).
+func TestFits_gameOnTheFirstDay(t *testing.T) {
+	a := setup(t)
+	const markus, lisa = "markus@example.at", "lisa@example.at"
+	vienna := time.FixedZone("CET", 3600)
+	d1 := time.Now().In(vienna).AddDate(0, 0, 2).Format(time.DateOnly)
+	d2 := time.Now().In(vienna).AddDate(0, 0, 3).Format(time.DateOnly)
+
+	w := a.send(seb, "POST", "/api/v1/groups", `{"name":"Runde","kind":"private"}`)
+	var g struct{ ID int64 }
+	_ = json.Unmarshal(w.Body.Bytes(), &g)
+	group := fmt.Sprintf("/api/v1/groups/%d", g.ID)
+	for _, who := range []string{anna, markus, lisa} {
+		_ = a.send(seb, "POST", group+"/invitations", fmt.Sprintf(`{"email":%q}`, who))
+		_ = a.send(who, "POST", group+"/join", "")
+	}
+	var venues []sites.Venue
+	for _, id := range []string{"a", "b"} {
+		venues = append(venues, sites.Venue{ID: id, Name: id, Step: 30, NotBookable: []string{}, Links: map[string]string{},
+			Courts: []sites.Court{{Name: "Court 1", Area: "halle", Free: []sites.Slot{
+				{Day: d1, From: 360, To: 1440}, {Day: d2, From: 1080, To: 1170},
+			}}}})
+	}
+	a.sites.snap = &sites.Snapshot{TakenAt: time.Now().UTC().Truncate(time.Second), Days: []string{d1, d2}, Venues: venues}
+	if w := a.send(seb, "POST", "/api/v1/slots/refresh", ""); w.Code != 200 {
+		t.Fatalf("refresh: %d %s", w.Code, w.Body)
+	}
+	for _, who := range []string{seb, anna, markus, lisa} {
+		for _, d := range []string{d1, d2} {
+			_ = a.send(who, "PUT", "/api/v1/availability/days/"+d, `{"spans":[{"from":360,"to":1440}]}`)
+		}
+	}
+	if w := a.send(seb, "POST", group+"/games", fmt.Sprintf(`{"venueId":"a","court":"Court 1","day":%q,"start":600,"minutes":90}`, d1)); w.Code != 201 {
+		t.Fatalf("propose: %d %s", w.Code, w.Body)
+	}
+	w = a.do(a.as(seb, "GET", group+"/fits?minutes=90", ""))
+	var fits struct{ Fits []struct{ Day string } }
+	if err := json.Unmarshal(w.Body.Bytes(), &fits); err != nil || len(fits.Fits) == 0 || fits.Fits[0].Day != d2 {
+		t.Fatalf("fits after the first day's game: %d %s", w.Code, w.Body)
 	}
 }

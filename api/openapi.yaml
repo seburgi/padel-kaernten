@@ -533,7 +533,7 @@ paths:
       - $ref: "#/components/parameters/GroupId"
     get:
       operationId: listFits
-      summary: Games of four the free courts and the members' times allow
+      summary: Games of four, or else three or two, the free courts and the members' times allow
       description: >-
         Computed from the latest snapshot on each call, never stored. Members
         only; 404 no-group otherwise. The snapshot is never refreshed here:
@@ -1694,7 +1694,7 @@ components:
             $ref: "#/components/schemas/Person"
         ask:
           type: array
-          description: On a near miss, members who entered nothing for the day, not even that it does not suit.
+          description: On a near miss or a fit for fewer, members who drive there and entered nothing for the day, not even that it does not suit.
           items:
             $ref: "#/components/schemas/Person"
     Person:
@@ -1708,7 +1708,7 @@ components:
           description: '"" until they gave one.'
     FitList:
       type: object
-      required: [takenAt, need, fits, nearly]
+      required: [takenAt, need, fits, nearly, fewer]
       properties:
         takenAt:
           type: string
@@ -1724,6 +1724,14 @@ components:
         nearly:
           type: array
           description: One short; ask lists who could still make it.
+          items:
+            $ref: "#/components/schemas/Fit"
+        fewer:
+          type: array
+          description: >-
+            Times three or two members can (fewer than need), most people
+            first, then by day, start and price; at most 40 for each count.
+            ask lists who drives there and entered nothing for the day.
           items:
             $ref: "#/components/schemas/Fit"
     FourList:

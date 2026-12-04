@@ -204,7 +204,8 @@ func (h *Handler) ListFours(w http.ResponseWriter, r *http.Request, id gen.Group
 	writeJSON(w, http.StatusOK, out)
 }
 
-// ListFits is the games of four the group's times and the free courts allow.
+// ListFits is the games of four the group's times and the free courts allow,
+// and those for three or two.
 func (h *Handler) ListFits(w http.ResponseWriter, r *http.Request, id gen.GroupId, params gen.ListFitsParams) {
 	email, ok := h.person(w, r)
 	if !ok {
@@ -236,18 +237,23 @@ func (h *Handler) ListFits(w http.ResponseWriter, r *http.Request, id gen.GroupI
 	for _, v := range venues {
 		links[v.ID] = v.Links
 	}
-	fits, nearly := games.Fits(venues, ps, int(params.Minutes), games.Players, h.Games.Window())
 	// As the hourly run (notify.md): a day with a game of the group shows no
-	// more times, and whoever plays that day elsewhere does not count.
+	// more times, and whoever plays that day elsewhere does not count. That
+	// comes before the limit, or the first day's game hides every later one.
 	ahead, err := h.Games.Ahead(r.Context())
 	if err != nil {
 		h.internal(w, r, "reading the games", err)
 		return
 	}
-	fits, nearly = played(ahead, g.ID, fits, games.Players), played(ahead, g.ID, nearly, 0)
+	fits, nearly := games.All(venues, ps, int(params.Minutes), games.Players, h.Games.Window())
+	fits, nearly = games.Top(played(ahead, g.ID, fits, games.Players), played(ahead, g.ID, nearly, 0))
+	// Three or two, for when four do not (feedback #79); a time four could
+	// play until one of them plays elsewhere that day lands here too.
+	fewer := games.Fewer(played(ahead, g.ID, games.Every(venues, ps, int(params.Minutes), 2, h.Games.Window()), 2),
+		games.Players)
 	name := names(g)
 	out := gen.FitList{TakenAt: utc(takenAt), Need: games.Players, Fits: make([]gen.Fit, 0, len(fits)),
-		Nearly: make([]gen.Fit, 0, len(nearly))}
+		Nearly: make([]gen.Fit, 0, len(nearly)), Fewer: make([]gen.Fit, 0, len(fewer))}
 	conv := func(f games.Fit) gen.Fit {
 		price, each := euros(f.PriceCents, games.Players)
 		return gen.Fit{Day: date(f.Day), Start: f.Start, Minutes: f.Minutes, VenueId: f.VenueID, VenueName: f.VenueName,
@@ -259,6 +265,9 @@ func (h *Handler) ListFits(w http.ResponseWriter, r *http.Request, id gen.GroupI
 	}
 	for _, f := range nearly {
 		out.Nearly = append(out.Nearly, conv(f))
+	}
+	for _, f := range fewer {
+		out.Fewer = append(out.Fewer, conv(f))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

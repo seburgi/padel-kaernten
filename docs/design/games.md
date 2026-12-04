@@ -19,7 +19,8 @@
   fits and no near misses, and whoever is in a game that day in any group
   counts neither as can nor as someone to ask; a fit left with fewer than
   four is none. The hourly run's push does the same (`notify.md`), so
-  Spielen, Alle Zeiten and the push agree. Wer kann wann (`Fours`) still
+  Spielen, Alle Zeiten and the push agree. This comes before the limit (`All`, `played`, then `Top`), so a game on
+  the first day never hides the later days' fits (it did until 2026-12-04). Wer kann wann (`Fours`) still
   shows the whole day.
 - **Near misses** ("Fast: eine Person fehlt"): three can, and someone who
   drives there entered nothing for that day, so they might be the fourth.
@@ -28,6 +29,16 @@
   suit ("Passt nicht") is never asked for it (Seb, 2026-10-29). A near
   miss can be proposed like a fit (Seb, 2026-10-30): the same `POST`, and
   the game waits with one place open until someone says Bin dabei.
+- **Fits for three or two** (Seb, 2026-12-04, feedback #79: "alternativ
+  3 verfügbaren, alternativ 2 verfügbaren Personen"): the same request
+  also hands `fewer`, every start where three or two members can (fewer
+  than four), each with `ask` (who drives there and entered nothing for
+  the day). `Every` walks the courts as the fits do with at least two,
+  transport drops what a day's game settled (`played`, with two), and
+  `Fewer` keeps what is short of four, most people first, at most 40 for
+  each count. So a time four could play until one of them plays
+  elsewhere that day shows under three. `fits` and `nearly` stay as they
+  were for Spielen, Spiel vorschlagen and AskGroup.
 - **Why it does not fit** (`Fours`, `GET
   /api/v1/groups/{groupId}/fours`, for Wer kann wann in `groups.md`; Seb,
   2026-11-04, feedback #73): every half hour of the window where four
@@ -142,11 +153,18 @@
     in the push.
 - **Who sees a game**: the members of its group, through the view
   `game_visibility`, like `group_visibility`; anyone else gets 404.
-- **In the app** (`services/app/src/games`): "Wann passt es für vier?" on
-  a group's page (`/groups/:id/fits`, duration chips, fits by day, one card
+- **In the app** (`services/app/src/games`): "Wann passt es?" on a
+  group's page (`/groups/:id/fits`, duration chips, then three parts,
+  "Vier können", "Drei können" and "Zwei können", each by day, one card
   per time and people with every venue free then, cheapest first, each
   with its own Vorschlagen (Seb, 2026-11-04: the same time once per venue
-  was noise), near misses below with their own Vorschlagen); the game (`/games/:id`, its places as rounds with a line that says
+  was noise); a card with someone to ask says "Frag …". Three and two
+  show five times, then "Alle n Zeiten zeigen"; a part with nothing is
+  left out, and without four a card says so and leads to Wann kann ich?.
+  The page shows `fewer`, not `nearly`: a near miss is a time for three
+  with someone to ask. Proposing from three or two leaves the places open
+  until someone says Bin dabei; the proposer can set fewer places in the
+  game); the game (`/games/:id`, its places as rounds with a line that says
   what is next, "So geht es weiter" with Vorgeschlagen, Vier sagen zu and
   who books where, Dabei n von 4,
   Ersatz, Können nicht, Noch keine Antwort, and for the proposer Plätze
