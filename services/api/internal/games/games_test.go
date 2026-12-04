@@ -612,6 +612,42 @@ func TestFours(t *testing.T) {
 	}
 }
 
+func TestNoCourt(t *testing.T) {
+	const day, next = "2026-10-29", "2026-10-30"
+	hall := games.Venue{ID: "villach", Name: "Padel Villach", Step: 30, Courts: []games.Court{
+		{Name: "Court 1", Free: []games.Slot{{Day: day, From: 1020, To: 1050}, {Day: day, From: 1050, To: 1110}}},
+		{Name: "Court 2", Free: []games.Slot{{Day: day, From: 1200, To: 1230}}}, // a lone half hour
+	}}
+	later := games.Venue{ID: "later", Name: "Später", NotBookable: []string{next},
+		Courts: []games.Court{{Name: "A", Free: []games.Slot{{Day: next, From: 600, To: 720}}}}}
+	w := games.Window{Today: day, NotBefore: 1035}
+	got := games.NoCourt([]games.Venue{hall, later}, 2, w)
+	if len(got) != 2 || got[0].Day != day || got[1].Day != next {
+		t.Fatalf("days: %+v", got)
+	}
+	// Today from 17:30 (17:00 is past): 17:30 to 18:30 has a court, the rest not.
+	var want []int
+	for s := 1050; s < 24*60; s += 30 {
+		if s != 1050 && s != 1080 {
+			want = append(want, s)
+		}
+	}
+	if !reflect.DeepEqual(got[0].Starts, want) {
+		t.Errorf("today: %v", got[0].Starts)
+	}
+	// Tomorrow Später is not open yet: every half hour.
+	if len(got[1].Starts) != 48 {
+		t.Errorf("tomorrow: %v", got[1].Starts)
+	}
+	// One venue without an answer: nothing is known.
+	if got := games.NoCourt([]games.Venue{hall, {ID: "x", Failed: true}}, 2, w); len(got) != 0 {
+		t.Errorf("failed: %+v", got)
+	}
+	if got := games.NoCourt(nil, 1, games.Window{Today: "bad"}); len(got) != 0 {
+		t.Errorf("bad day: %+v", got)
+	}
+}
+
 func TestAhead(t *testing.T) {
 	s, pool, group := setup(t)
 	ctx := t.Context()

@@ -95,8 +95,12 @@
   never their times (404 `no-group`). Where four or more can, `GET
   /api/v1/groups/{id}/fours` (`games.md`) says whether a game fits: a dot
   when it does, red when no court suits (Seb: "rot, und beim Draufklicken
-  soll klar sein, warum"). Without the fours (no snapshot, an error) the
-  grid still shows, with a dot from four as before. Wide, the days are
+  soll klar sein, warum"). Every half hour, however many can, in which no
+  court of the group's area is free (booked out or not open yet; the same
+  answer's `noCourt`) is tinted a light red under its shade, so the open
+  times stand out (Seb, 2026-12-04, feedback #78); the hover and the day
+  sheet say "Kein Platz frei". Without the fours (no snapshot, an error)
+  the grid still shows, with a dot from four as before and no tint. Wide, the days are
   rows and a hover names who can in that half hour, and why not; a click
   opens the day. On a phone the grid turns, days side by side and the
   time running down, and a tap on a day opens it in the app's sheet:
@@ -124,7 +128,8 @@
   one group and another on Alle.
 - **Wer kann wann names no courts where it fits**: it says that one is
   free; which, and proposing it, is Wann passt es für vier?'s
-  (`games.md`). Below four it says nothing about courts.
+  (`games.md`). Below four it says only whether any court of the area is
+  free, never which or why not.
 
 ## Traps
 

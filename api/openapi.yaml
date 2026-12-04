@@ -566,7 +566,8 @@ paths:
         For "Wer kann wann": each half hour of the window in which at least
         four members can (wherever they drive to), and whether a game of 60,
         90 or 120 minutes with a free court covers it, as in the fits; if
-        not, why. Starts already past in Vienna are left out. From the latest
+        not, why. Also every half hour, however many can, with no court of
+        the area free (noCourt). Starts already past in Vienna are left out. From the latest
         snapshot, never stored. Members only; 404 no-group otherwise, 503
         no-snapshot before the sites were ever asked.
       responses:
@@ -1727,7 +1728,7 @@ components:
             $ref: "#/components/schemas/Fit"
     FourList:
       type: object
-      required: [takenAt, need, halfHours]
+      required: [takenAt, need, halfHours, noCourt]
       properties:
         takenAt:
           type: string
@@ -1740,6 +1741,28 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FourHalfHour"
+        noCourt:
+          type: array
+          description: >-
+            Every half hour of the window, however many can, in which no court
+            of the group's area is free for a game covering it: booked out or
+            not open yet. Only days with such half hours; past starts left out;
+            empty when a venue of the area did not answer, since it might have
+            a court.
+          items:
+            $ref: "#/components/schemas/NoCourtDay"
+    NoCourtDay:
+      type: object
+      required: [day, starts]
+      properties:
+        day:
+          type: string
+          format: date
+        starts:
+          type: array
+          description: Minutes after midnight in Vienna; each half hour runs 30 minutes from there.
+          items:
+            type: integer
     FourHalfHour:
       type: object
       required: [day, start, fits, venues]

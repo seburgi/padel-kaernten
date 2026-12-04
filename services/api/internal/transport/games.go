@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/seburgi/padel-kaernten/services/api/internal/availability"
 	"github.com/seburgi/padel-kaernten/services/api/internal/games"
 	"github.com/seburgi/padel-kaernten/services/api/internal/groups"
 	"github.com/seburgi/padel-kaernten/services/api/internal/platform/idempotency"
@@ -186,6 +187,12 @@ func (h *Handler) ListFours(w http.ResponseWriter, r *http.Request, id gen.Group
 	}
 	list := games.Fours(in, outside, ps, games.Players, h.Games.Window())
 	out := gen.FourList{TakenAt: utc(takenAt), Need: games.Players, HalfHours: make([]gen.FourHalfHour, len(list))}
+	for _, c := range games.NoCourt(in, availability.Days, h.Games.Window()) {
+		out.NoCourt = append(out.NoCourt, gen.NoCourtDay{Day: date(c.Day), Starts: c.Starts})
+	}
+	if out.NoCourt == nil {
+		out.NoCourt = []gen.NoCourtDay{}
+	}
 	for i, x := range list {
 		hh := gen.FourHalfHour{Day: date(x.Day), Start: x.Start, Fits: x.Fits, Venues: x.Venues}
 		if x.Why != "" {

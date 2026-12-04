@@ -491,7 +491,7 @@ export interface paths {
     };
     /**
      * Every half hour four members can, and whether a court fits
-     * @description For "Wer kann wann": each half hour of the window in which at least four members can (wherever they drive to), and whether a game of 60, 90 or 120 minutes with a free court covers it, as in the fits; if not, why. Starts already past in Vienna are left out. From the latest snapshot, never stored. Members only; 404 no-group otherwise, 503 no-snapshot before the sites were ever asked.
+     * @description For "Wer kann wann": each half hour of the window in which at least four members can (wherever they drive to), and whether a game of 60, 90 or 120 minutes with a free court covers it, as in the fits; if not, why. Also every half hour, however many can, with no court of the area free (noCourt). Starts already past in Vienna are left out. From the latest snapshot, never stored. Members only; 404 no-group otherwise, 503 no-snapshot before the sites were ever asked.
      */
     get: operations["listFours"];
     put?: never;
@@ -1269,6 +1269,14 @@ export interface components {
       /** @description How many play a game. */
       need: number;
       halfHours: components["schemas"]["FourHalfHour"][];
+      /** @description Every half hour of the window, however many can, in which no court of the group's area is free for a game covering it: booked out or not open yet. Only days with such half hours; past starts left out; empty when a venue of the area did not answer, since it might have a court. */
+      noCourt: components["schemas"]["NoCourtDay"][];
+    };
+    NoCourtDay: {
+      /** Format: date */
+      day: string;
+      /** @description Minutes after midnight in Vienna; each half hour runs 30 minutes from there. */
+      starts: number[];
     };
     FourHalfHour: {
       /** Format: date */

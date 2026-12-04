@@ -63,6 +63,11 @@ const fours = {
     { day: "2026-11-04", start: 1140, fits: true, venues: [] },
     { day: "2026-11-04", start: 1170, fits: false, why: "venues", venues: ["Padel Villach"] },
   ],
+  // No court at 18:00 (two can), 21:30 (one can) and on Thursday at 7:00 (nobody).
+  noCourt: [
+    { day: "2026-11-04", starts: [1080, 1290] },
+    { day: "2026-11-05", starts: [420, 1380] },
+  ],
 };
 
 describe("why it does not fit", () => {
@@ -107,6 +112,17 @@ describe("WhoCan", () => {
     fireEvent.mouseEnter(cells[(19 * 60 + 30 - 420) / 30]!);
     expect(screen.getByRole("tooltip")).toHaveTextContent("Zu wenige fahren hin");
     expect(screen.getByText("4+, kein passender Platz")).toBeInTheDocument();
+    expect(screen.getByText("kein Platz frei")).toBeInTheDocument();
+
+    // However many can, a half hour without a court is tinted.
+    expect(cells[(18 * 60 - 420) / 30]).toHaveAttribute("data-closed", "true");
+    expect(cells[(21 * 60 + 30 - 420) / 30]).toHaveAttribute("data-closed", "true");
+    expect(cells[(18 * 60 + 30 - 420) / 30]).not.toHaveAttribute("data-closed");
+    expect(cells[(19 * 60 + 30 - 420) / 30]).not.toHaveAttribute("data-closed");
+    fireEvent.mouseEnter(cells[(18 * 60 - 420) / 30]!);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("2 von 5: Seb, AnnaKein Platz frei");
+    const thu = screen.getAllByRole("button", { name: /^Do 5\.11\./ })[0]!;
+    expect(thu.querySelectorAll("span.grid > span")[0]).toHaveAttribute("data-closed", "true");
 
     await userEvent.click(days[1]!);
     const sheet = screen.getByRole("dialog", { name: "Mi 4.11." });
@@ -114,6 +130,7 @@ describe("WhoCan", () => {
     expect(sheet).toHaveTextContent(
       "19:30–20:004Seb, Anna, markus, LisaZu wenige fahren hin. Frei wäre ein Platz in Padel Villach",
     );
+    expect(sheet).toHaveTextContent("18:00–18:302Seb, AnnaKein Platz frei.18:30–19:00");
     expect(within(sheet).getByRole("link", { name: "Wann passt es für vier?" })).toHaveAttribute(
       "href",
       "/groups/1/fits",

@@ -4,7 +4,9 @@
 // left out), the darker the more members can. Where four or more can, the
 // cell says whether a game fits: a dot when a court of the group's area is
 // free, red when none suits, and the day's sheet says why (GET
-// /groups/{id}/fours). It scales with the group, where a row per member
+// /groups/{id}/fours). Every half hour with no court of the area free,
+// however many can, is tinted a light red (Seb, 2026-12-04, feedback #78),
+// so the open times stand out. It scales with the group, where a row per member
 // would not. Wide, the days are rows and a hover names who can; on a phone
 // the grid turns, days side by side and the time running down, and a tap on
 // a day opens it in the sheet as blocks of time with their names. Members
@@ -12,7 +14,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type MouseEvent } from "react";
 import { Link } from "react-router";
-import { api, call, type AvailabilityDay, type FourHalfHour } from "../api/client";
+import { api, call, type AvailabilityDay, type FourHalfHour, type NoCourtDay } from "../api/client";
 import { Sheet } from "@burgstaller/web/sheet";
 import { card, link, quiet } from "../ui";
 import { GroupFrame } from "./Group";
@@ -65,6 +67,8 @@ export type Day = {
   can: string[][];
   /** Where four can: whether a game fits, and why not; per half hour. */
   four: (FourHalfHour | undefined)[];
+  /** No court of the area is free, per half hour. */
+  closed: boolean[];
   declined: string[];
   open: string[];
 };
@@ -76,12 +80,14 @@ export function overlay(
   to: string,
   members: Member[],
   fours: FourHalfHour[] = [],
+  noCourt: NoCourtDay[] = [],
 ): Day[] {
   return daysBetween(from, to).map((day) => {
     const out: Day = {
       day,
       can: Array.from({ length: SLOTS }, () => []),
       four: Array.from({ length: SLOTS }, () => undefined),
+      closed: Array.from({ length: SLOTS }, () => false),
       declined: [],
       open: [],
     };
@@ -96,6 +102,10 @@ export function overlay(
       const i = (h.start - FIRST) / STEP;
       if (h.day === day && i >= 0 && i < SLOTS) out.four[i] = h;
     }
+    for (const t of noCourt.find((c) => c.day === day)?.starts ?? []) {
+      const i = (t - FIRST) / STEP;
+      if (i >= 0 && i < SLOTS) out.closed[i] = true;
+    }
     return out;
   });
 }
@@ -104,7 +114,13 @@ export function overlay(
 const verdict = (h?: FourHalfHour) =>
   !h ? "" : h.fits ? "fits" : `${h.why ?? ""}:${h.venues.join(",")}`;
 
-export type Block = { from: number; to: number; who: string[]; four?: FourHalfHour };
+export type Block = {
+  from: number;
+  to: number;
+  who: string[];
+  four?: FourHalfHour;
+  closed: boolean;
+};
 
 /** One day as blocks of time where the same people can, with the same
  * verdict on a game. */
@@ -113,15 +129,17 @@ export function blocks(d: Day): Block[] {
   d.can.forEach((who, i) => {
     const from = FIRST + i * STEP;
     const four = d.four[i];
+    const closed = d.closed[i]!;
     const last = out[out.length - 1];
     if (
       last &&
       last.to === from &&
       last.who.join() === who.join() &&
-      verdict(last.four) === verdict(four)
+      verdict(last.four) === verdict(four) &&
+      last.closed === closed
     )
       last.to = from + STEP;
-    else out.push({ from, to: from + STEP, who, four });
+    else out.push({ from, to: from + STEP, who, four, closed });
   });
   return out.filter((b) => b.who.length > 0);
 }
@@ -160,12 +178,15 @@ export function whyLong(h: FourHalfHour, area: string): string {
 }
 
 /** The cell's colour: the accent, stronger the more can; red where four
- * can but no game fits. */
-function shade(n: number, miss = false): string | undefined {
-  if (n === 0) return undefined;
+ * can but no game fits; a light red under it where no court is free. */
+function shade(n: number, miss = false, closed = false): string | undefined {
   if (miss) return "color-mix(in srgb, var(--color-danger) 70%, var(--color-sunken))";
-  const pct = n < FOUR ? [0, 22, 38, 54][n]! : Math.min(100, 72 + (n - FOUR) * 7);
-  return `color-mix(in srgb, var(--color-accent) ${pct}%, var(--color-sunken))`;
+  const pct = n === 0 ? 0 : n < FOUR ? [0, 22, 38, 54][n]! : Math.min(100, 72 + (n - FOUR) * 7);
+  const base = closed
+    ? "color-mix(in srgb, var(--color-danger) 22%, var(--color-sunken))"
+    : "var(--color-sunken)";
+  if (pct === 0) return closed ? base : undefined;
+  return `color-mix(in srgb, var(--color-accent) ${pct}%, ${base})`;
 }
 
 /** A dot where four can and a game fits; without the fours (still loading,
@@ -173,11 +194,13 @@ function shade(n: number, miss = false): string | undefined {
 function Cell({
   n,
   four,
+  closed,
   known,
   onEnter,
 }: {
   n: number;
   four?: FourHalfHour;
+  closed: boolean;
   known: boolean;
   onEnter?: (e: MouseEvent<HTMLElement>) => void;
 }) {
@@ -186,8 +209,9 @@ function Cell({
   return (
     <span
       className="relative block rounded-[2px] bg-sunken"
-      style={{ background: shade(n, miss) }}
+      style={{ background: shade(n, miss, closed) }}
       data-miss={miss || undefined}
+      data-closed={(closed && !miss) || undefined}
       onMouseEnter={onEnter}
     >
       {dot && (
@@ -217,7 +241,8 @@ export function WhoCanPage() {
           <main>
             <PageHead title="Wer kann wann" back={{ to: `/groups/${g.id}`, label: g.name }}>
               Die nächsten 14 Tage der ganzen Gruppe. Ein Punkt heißt: vier können, und ein Platz
-              ist frei. Rot heißt: vier können, aber kein passender Platz.{" "}
+              ist frei. Rot heißt: vier können, aber kein passender Platz. Leicht rot hinterlegt: da
+              ist gar kein Platz frei.{" "}
               <span className="md:hidden">Tipp einen Tag an, dann steht da, warum.</span>
               <span className="max-md:hidden">Klick einen Tag an, dann steht da, warum.</span>
             </PageHead>
@@ -271,7 +296,9 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
   const [open, setOpen] = useState<Day | null>(null);
 
   const known = fours.isSuccess;
-  const days = q.data ? overlay(q.data.from, q.data.to, q.data.members, fours.data?.halfHours) : [];
+  const days = q.data
+    ? overlay(q.data.from, q.data.to, q.data.members, fours.data?.halfHours, fours.data?.noCourt)
+    : [];
   const total = q.data?.members.length ?? 0;
   const nobody = days.every((d) => d.can.every((w) => w.length === 0));
   const best = (d: Day) => Math.max(...d.can.map((w) => w.length));
@@ -344,6 +371,7 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
                         key={i}
                         n={w.length}
                         four={d.four[i]}
+                        closed={d.closed[i]!}
                         known={known}
                         onEnter={enter(d, i)}
                       />
@@ -366,10 +394,12 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
                   {hover.d.can[hover.i]!.length} von {total}
                   {hover.d.can[hover.i]!.length > 0 && `: ${hover.d.can[hover.i]!.join(", ")}`}
                 </div>
-                {hoverFour && (
+                {hoverFour ? (
                   <div className="font-semibold">
                     {hoverFour.fits ? "Platz frei" : whyShort(hoverFour, area)}
                   </div>
+                ) : (
+                  hover.d.closed[hover.i] && <div className="font-semibold">Kein Platz frei</div>
                 )}
               </div>
             )}
@@ -409,7 +439,13 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
                   onClick={() => setOpen(d)}
                 >
                   {d.can.map((w, i) => (
-                    <Cell key={i} n={w.length} four={d.four[i]} known={known} />
+                    <Cell
+                      key={i}
+                      n={w.length}
+                      four={d.four[i]}
+                      closed={d.closed[i]!}
+                      known={known}
+                    />
                   ))}
                 </button>
               ))}
@@ -443,6 +479,15 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
                   style={{ background: shade(FOUR, true) }}
                 />
                 4+, kein passender Platz
+              </span>
+            )}
+            {known && (
+              <span className="inline-flex items-center gap-1 pl-1.5">
+                <span
+                  className="inline-block h-2.5 w-3.5 rounded-[2px]"
+                  style={{ background: shade(0, false, true) }}
+                />
+                kein Platz frei
               </span>
             )}
           </div>
@@ -489,6 +534,7 @@ function DayBlocks({
           {list.map((b) => {
             const four = b.who.length >= FOUR ? b.four : undefined;
             const miss = four !== undefined && !four.fits;
+            const closed = b.closed && !miss;
             return (
               <li
                 key={b.from}
@@ -506,13 +552,14 @@ function DayBlocks({
                   </span>
                   <span
                     className={`rounded-md text-center font-mono text-xs font-semibold ${b.who.length >= 3 ? "text-accent-ink" : "text-ink"}`}
-                    style={{ background: shade(b.who.length, miss) }}
+                    style={{ background: shade(b.who.length, miss, closed) }}
                   >
                     {b.who.length}
                   </span>
                   <span className="text-ink-secondary">{b.who.join(", ")}</span>
                 </div>
                 {four?.fits && <p className="mt-1 font-semibold text-accent-text">Platz frei</p>}
+                {closed && <p className="mt-1 font-semibold text-danger-text">Kein Platz frei.</p>}
                 {miss && (
                   <p className="mt-1 text-ink-secondary">
                     <b className="font-semibold text-danger-text">{whyShort(four, area)}.</b>{" "}

@@ -3,6 +3,7 @@ package games
 import (
 	"slices"
 	"sort"
+	"time"
 )
 
 // Why a half hour where four can has no game (docs/design/games.md, "Wer
@@ -161,6 +162,53 @@ func later(venues []Venue, day string) []string {
 	for _, v := range venues {
 		if !v.Failed && slices.Contains(v.NotBookable, day) {
 			out = append(out, v.Name)
+		}
+	}
+	return out
+}
+
+// Closed is one day's half hours, by Start, in which no court of the
+// group's area is free (Seb, 2026-12-04, feedback #78).
+type Closed struct {
+	Day    string
+	Starts []int
+}
+
+// NoCourt is, for days days from w.Today, every half hour no court of
+// venues is free for: free means a court open for a game of the shortest
+// length that covers it, so a lone free half hour counts as none. Booked
+// out and not open yet are alike. A venue that failed to answer could have
+// a court, so then no half hour of the day is listed; past starts are left
+// out. Pure, like Fits.
+func NoCourt(venues []Venue, days int, w Window) []Closed {
+	first, err := time.Parse(time.DateOnly, w.Today)
+	if err != nil {
+		return []Closed{}
+	}
+	out := []Closed{}
+	if slices.ContainsFunc(venues, func(v Venue) bool { return v.Failed }) {
+		return out
+	}
+	shortest := slices.Min(Durations)
+	for i := range days {
+		day := first.AddDate(0, 0, i).Format(time.DateOnly)
+		c := Closed{Day: day, Starts: []int{}}
+		for t := 0; t < 24*60; t += Step {
+			if day == w.Today && t < w.NotBefore {
+				continue
+			}
+			var games []span
+			for s := t + Step - shortest; s <= t; s += Step {
+				if s >= 0 && s+shortest <= 24*60 {
+					games = append(games, span{s, s + shortest})
+				}
+			}
+			if len(open(venues, day, games)) == 0 {
+				c.Starts = append(c.Starts, t)
+			}
+		}
+		if len(c.Starts) > 0 {
+			out = append(out, c)
 		}
 	}
 	return out

@@ -82,7 +82,7 @@ func TestGames(t *testing.T) {
 	// Wer kann wann says why: four can, but only a hall is free.
 	w = a.do(a.as(seb, "GET", group+"/fours", ""))
 	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"start":1080,"venues":["Padel Villach"],"why":"area"`) ||
-		strings.Contains(body, `"fits":true`) {
+		strings.Contains(body, `"fits":true`) || !strings.Contains(body, `"noCourt":[{"day":`) {
 		t.Errorf("fours outdoors only: %d %s", w.Code, body)
 	}
 	if w := a.do(a.as(eva, "GET", group+"/fours", "")); w.Code != 404 {

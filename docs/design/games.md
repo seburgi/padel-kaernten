@@ -40,7 +40,12 @@
   free, `none` when nothing is; `venues` names those venues, or for
   `none` the venues of the area that take no bookings for the day yet.
   Past starts are left out, as in the fits. Computed on request, from the
-  same snapshot; 503 `no-snapshot` without one.
+  same snapshot; 503 `no-snapshot` without one. Beside them, `noCourt`
+  (`NoCourt`; Seb, 2026-12-04, feedback #78): every half hour of the 14
+  days, however many can, in which no court of the group's area is free
+  for a game of the shortest length (60 minutes) covering it, so a lone
+  free half hour counts as none; booked out and not open yet are alike.
+  Empty when a venue of the area did not answer, since it might have one.
 - **Order**: most people first, then day, start and price. At most 40
   fits and 10 near misses; the price per head is the prorated court price
   over four, and none when any part of the game has no price.

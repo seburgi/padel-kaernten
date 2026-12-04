@@ -205,11 +205,13 @@ export const CHAPTERS: Chapter[] = [
           {b("Wer kann wann")}, im selben Blatt und unter Spiel vorschlagen, führt auf eine eigene
           Seite: die nächsten 14 Tage der ganzen Gruppe, jede halbe Stunde von 7 bis 22 Uhr. Je
           dunkler ein Feld, desto mehr von euch können. Ein Punkt heißt: vier können, und ein Platz
-          ist frei. Rot heißt: vier könnten, aber es gibt keinen passenden Platz. Am Computer stehen
-          die Namen da, wenn du mit der Maus darüberfährst. Ein Tipp auf einen Tag zeigt seine
-          Zeiten mit Namen und bei den roten, warum es nicht passt: zu viert zu kurz, kein Platz
-          frei, nur draußen oder nur in der Halle frei, oder zu wenige fahren zu der Anlage, die
-          frei wäre. Dazu, wer „Passt nicht“ gesagt hat und wer den Tag noch offen hat.
+          ist frei. Rot heißt: vier könnten, aber es gibt keinen passenden Platz. Leicht rot
+          hinterlegt ist jede halbe Stunde, in der gar kein Platz frei ist, ob ausgebucht oder noch
+          nicht zu buchen, egal wie viele können. Am Computer stehen die Namen da, wenn du mit der
+          Maus darüberfährst. Ein Tipp auf einen Tag zeigt seine Zeiten mit Namen und bei den roten,
+          warum es nicht passt: zu viert zu kurz, kein Platz frei, nur draußen oder nur in der Halle
+          frei, oder zu wenige fahren zu der Anlage, die frei wäre. Dazu, wer „Passt nicht“ gesagt
+          hat und wer den Tag noch offen hat.
         </p>
         <p>
           Wo ihr spielt, wählt ihr unter {b("Verwalten")}: {b("Halle")}, {b("Freiluft")} oder{" "}
@@ -279,7 +281,7 @@ export const CHAPTERS: Chapter[] = [
       },
       {
         name: "wer-kann",
-        alt: "Wer kann wann: die nächsten 14 Tage nebeneinander, die Uhrzeit nach unten, abends dunkle Felder mit Punkt, wo vier können und ein Platz frei ist, und rote, wo keiner passt.",
+        alt: "Wer kann wann: die nächsten 14 Tage nebeneinander, die Uhrzeit nach unten, abends dunkle Felder mit Punkt, wo vier können und ein Platz frei ist, rote, wo keiner passt, und leicht rot hinterlegte, wo gar kein Platz frei ist.",
       },
       {
         name: "spiele-fast",

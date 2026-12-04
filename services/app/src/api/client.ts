@@ -22,6 +22,7 @@ export type Template = components["schemas"]["Template"];
 export type Fit = components["schemas"]["Fit"];
 export type FitList = components["schemas"]["FitList"];
 export type FourHalfHour = components["schemas"]["FourHalfHour"];
+export type NoCourtDay = components["schemas"]["NoCourtDay"];
 export type Game = components["schemas"]["Game"];
 export type Move = components["schemas"]["Move"];
 export type BookingCredit = components["schemas"]["BookingCredit"];
