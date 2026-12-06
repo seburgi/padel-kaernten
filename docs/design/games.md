@@ -14,6 +14,16 @@
   group's area count (`groups.md`): transport drops the others before
   `Fits` sees them. Überdacht counts as Halle, as on the courts page; a
   court whose area nobody knows counts only for a group playing anywhere.
+- **Only the caller's venues** (Seb, 2026-12-06; transport `drivesTo`):
+  the fits endpoint keeps only the venues the person asking drives to
+  (`availability.md`), so a time at a venue they did not choose never
+  shows, even when others could play there; none chosen keeps every
+  venue. So Wann passt es?, Passt für vier on Spielen and Spiel
+  vorschlagen show only those, each person their own. The hourly push
+  (`notify.md`) and Wer kann wann (`Fours`) still look at every venue
+  of the group's area: the push goes only to those who can, and they
+  drive there. The page names the venues under the area, "Deine Plätze:
+  … · Ändern" (`MyVenuesLine`, handed in by `App.tsx`).
 - **One game a day** (Seb, 2026-11-10; transport `played`): a day the
   group has a game already, proposed or booked, at any time, shows no
   fits and no near misses, and whoever is in a game that day in any group

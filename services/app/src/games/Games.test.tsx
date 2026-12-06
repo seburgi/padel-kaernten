@@ -289,8 +289,9 @@ describe("Fits", () => {
         answer(200, { takenAt: fresh(), need: 4, fits: [], nearly: [], fewer: [] }),
       "GET /api/v1/groups/1": () => problem(500, "internal"),
     });
-    at("/groups/1/fits", <Fits />, "/groups/:id/fits");
+    at("/groups/1/fits", <Fits venues={<p>Deine Plätze: Villach</p>} />, "/groups/:id/fits");
     expect(await screen.findByText(/nicht einmal für zwei/)).toBeInTheDocument();
+    expect(screen.getByText("Deine Plätze: Villach")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "120 Min" }));
     expect(screen.getByRole("button", { name: "120 Min" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("link", { name: "← Gruppe" })).toBeInTheDocument();

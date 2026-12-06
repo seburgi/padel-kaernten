@@ -158,6 +158,20 @@ func (h *Handler) players(ctx context.Context, g groups.Group) ([]games.Person, 
 	return ps, nil
 }
 
+// drivesTo keeps the venues the person with email drives to; one who chose
+// none drives everywhere, as availability.md says.
+func drivesTo(venues []games.Venue, ps []games.Person, email string) []games.Venue {
+	for _, p := range ps {
+		if p.Email != email || len(p.Venues) == 0 {
+			continue
+		}
+		return slices.DeleteFunc(slices.Clone(venues), func(v games.Venue) bool {
+			return !slices.Contains(p.Venues, v.ID)
+		})
+	}
+	return venues
+}
+
 // ListFours is every half hour four members can, for "Wer kann wann", and
 // why no game fits where none does.
 func (h *Handler) ListFours(w http.ResponseWriter, r *http.Request, id gen.GroupId) {
@@ -233,6 +247,9 @@ func (h *Handler) ListFits(w http.ResponseWriter, r *http.Request, id gen.GroupI
 		h.internal(w, r, "reading availability", err)
 		return
 	}
+	// Only the venues the caller drives to (Seb, 2026-12-06): a time at a
+	// venue they did not choose is no time for them, even when others can.
+	venues = drivesTo(venues, ps, email)
 	links := map[string]map[string]string{}
 	for _, v := range venues {
 		links[v.ID] = v.Links

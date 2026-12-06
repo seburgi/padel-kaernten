@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Availability as Mine, Span } from "../api/client";
 import { answer, problem, serve, type Sent } from "../test/fetch";
 import { renderWithQuery } from "../test/render";
-import { Availability, MyVenues } from "./Availability";
+import { Availability, MyVenues, MyVenuesLine } from "./Availability";
 
 // 2026-10-29 is a Thursday; Friday is weekday 5.
 const start = (): Mine => ({
@@ -292,6 +292,15 @@ describe("Availability", () => {
     mine.venues = ["annenheim", "villach"];
     renderWithQuery(<Availability />);
     expect(await screen.findByText(/Padel Villach, Annenheim ·/)).toBeInTheDocument();
+  });
+
+  it("names the chosen venues on their own, for Wann passt es?", async () => {
+    const mine = start();
+    mine.venues = ["villach"];
+    api(mine, []);
+    renderWithQuery(<MyVenuesLine />);
+    expect(await screen.findByText(/Padel Villach ·/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ändern" })).toHaveAttribute("href", "/more");
   });
 
   it("chooses venues, and hides them without a snapshot", async () => {

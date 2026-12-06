@@ -29,7 +29,8 @@
   "Deine Plätze", as chips under the rows; Wann kann ich? only names
   them in a line under the days, "Deine Plätze: … · Ändern", which leads
   there (Seb, 2026-10-30: "Vielleicht reicht ein Link"). Plätze shows
-  only the chosen venues too (`slots.md`).
+  only the chosen venues too (`slots.md`), and so do the fits the person
+  asks for, Wann passt es? (`games.md`; Seb, 2026-12-06).
 - **In the app** (`services/app/src/availability`, `/availability`, "Wann
   kann ich?", named as its tab since 2026-11-06; on a phone a tab of its own after Spielen,
   then Plätze and Mehr, Seb 2026-10-29/30; on a wide screen the same order): the 14 days as rows, each a line from 6 to 24 with its

@@ -14,7 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { api, call } from "./api/client";
-import { Availability, MyVenues, useMyVenues } from "./availability/Availability";
+import { Availability, MyVenues, MyVenuesLine, useMyVenues } from "./availability/Availability";
 import { Courts } from "./courts/Courts";
 import { AskGroup } from "./games/AskGroup";
 import { BestFits } from "./games/BestFits";
@@ -196,7 +196,7 @@ export function App() {
           <Route path="/groups/new" element={<NewGroup />} />
           {/* A member's group is Spielen with it chosen (Seb, 2026-11-18). */}
           <Route path="/groups/:id" element={<PlayGroup {...spielen} />} />
-          <Route path="/groups/:id/fits" element={<Fits />} />
+          <Route path="/groups/:id/fits" element={<Fits venues={<MyVenuesLine />} />} />
           <Route path="/groups/:id/who-can" element={<WhoCanPage />} />
           <Route path="/groups/:id/settings" element={<GroupSettings />} />
           <Route path="/games/:id" element={<Game notify={<PushCard where="game" />} />} />

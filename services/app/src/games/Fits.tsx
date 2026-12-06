@@ -5,9 +5,11 @@
 // an hour old (the schedule missed), or none, is refreshed once on opening,
 // as on the courts. A time free at several venues is one card with each
 // venue to propose. Where the group plays (Halle, Freiluft or
-// both) is the group's; any member changes it under Verwalten.
+// both) is the group's; any member changes it under Verwalten. Only the
+// venues the person drives to count (Seb, 2026-12-06), named in the line
+// App.tsx hands in as venues.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError, call, newKey, useWriteKey, type Fit } from "../api/client";
 import { card, link, primary, quiet } from "../ui";
@@ -22,7 +24,8 @@ const AREA: Record<string, string> = {
 };
 const MISSED_MS = 60 * 60 * 1000;
 
-export function Fits() {
+/** venues: the line naming where the person drives to, from the availability slice. */
+export function Fits({ venues }: { venues?: ReactNode } = {}) {
   const id = Number(useParams().id);
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -137,12 +140,15 @@ export function Fits() {
         </Link>
       </PageHead>
       <Durations minutes={minutes} onChange={setMinutes} />
-      <p className="mb-4 text-sm text-ink-muted">
-        {AREA[area] ?? AREA.alle} ·{" "}
-        <Link to={`/groups/${id}/settings`} className={link}>
-          Ändern
-        </Link>
-      </p>
+      <div className="mb-4 space-y-1">
+        <p className="text-sm text-ink-muted">
+          {AREA[area] ?? AREA.alle} ·{" "}
+          <Link to={`/groups/${id}/settings`} className={link}>
+            Ändern
+          </Link>
+        </p>
+        {venues}
+      </div>
       {refresh.isPending && (
         <p role="status" className="mb-3 text-sm text-ink-muted">
           Frage die Anlagen ab …

@@ -115,8 +115,8 @@ export const CHAPTERS: Chapter[] = [
         </p>
         <p>
           Unter {b("Mehr")} › {b("Deine Plätze")} wählst du die Anlagen, zu denen du fährst; unter
-          den Tagen steht, welche es sind, mit {b("Ändern")} kommst du hin. Wählst du keine, gilt
-          jede.
+          den Tagen steht, welche es sind, mit {b("Ändern")} kommst du hin. {b("Wann passt es?")}{" "}
+          zeigt dir dann nur Zeiten auf diesen Anlagen. Wählst du keine, gilt jede.
         </p>
       </>
     ),

@@ -103,6 +103,12 @@ func TestGames(t *testing.T) {
 	if w := a.do(a.as(seb, "GET", group+"/fits?minutes=90", "")); !strings.Contains(w.Body.String(), `"court":"Court 1"`) {
 		t.Errorf("fits in halls: %s", w.Body)
 	}
+	// Seb chose Villach as his venue: it stays (the rest go, TestDrivesTo).
+	_ = a.send(seb, "PUT", "/api/v1/availability/venues", `{"venues":["villach"]}`)
+	if w := a.do(a.as(seb, "GET", group+"/fits?minutes=90", "")); !strings.Contains(w.Body.String(), `"court":"Court 1"`) {
+		t.Errorf("fits at his venue: %s", w.Body)
+	}
+	_ = a.send(seb, "PUT", "/api/v1/availability/venues", `{"venues":[]}`)
 	if w := a.do(a.as(seb, "GET", group+"/fours", "")); !strings.Contains(w.Body.String(), `"fits":true,"start":1080,"venues":[]`) {
 		t.Errorf("fours in halls: %s", w.Body)
 	}

@@ -582,13 +582,29 @@ function useVenueList() {
   });
 }
 
+/**
+ * The same line on Wann passt es?, whose times are only at these venues
+ * (Seb, 2026-12-06).
+ */
+export function MyVenuesLine() {
+  const mine = useMine();
+  if (!mine.data) return null;
+  return <VenuesLine chosen={mine.data.venues} className="text-sm text-ink-muted" />;
+}
+
 /** Under the days: where they drive to, and a link to choose it on Mehr. */
-function VenuesLine({ chosen }: { chosen: string[] }) {
+function VenuesLine({
+  chosen,
+  className = "mt-6 text-sm text-ink-muted",
+}: {
+  chosen: string[];
+  className?: string;
+}) {
   const venues = useVenueList();
   if (!venues.data || venues.data.length === 0) return null;
   const names = venues.data.filter((v) => chosen.includes(v.id)).map((v) => v.name);
   return (
-    <p className="mt-6 text-sm text-ink-muted">
+    <p className={className}>
       <b className="font-semibold text-ink">Deine Plätze:</b>{" "}
       {names.length > 0 ? names.join(", ") : "alle"} ·{" "}
       <Link to="/more" className={link}>
