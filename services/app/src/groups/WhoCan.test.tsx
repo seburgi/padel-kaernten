@@ -1,10 +1,19 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { answer, problem, serve } from "../test/fetch";
 import { renderWithQuery } from "../test/render";
-import { blocks, overlay, WhoCan, WhoCanLink, WhoCanPage, whyLong, whyShort } from "./WhoCan";
+import {
+  blocks,
+  overlay,
+  ticks,
+  WhoCan,
+  WhoCanLink,
+  WhoCanPage,
+  whyLong,
+  whyShort,
+} from "./WhoCan";
 
 const evening = { from: 18 * 60, to: 21 * 60 };
 const members = [
@@ -170,6 +179,33 @@ describe("WhoCan", () => {
   });
 });
 
+describe("the hours shown", () => {
+  it("cuts the day to the person's own hours", () => {
+    const wed = overlay(win.from, win.to, members, [], [], { from: 17 * 60, to: 24 * 60 }).find(
+      (d) => d.day === "2026-11-04",
+    )!;
+    expect(wed.first).toBe(1020);
+    expect(wed.can).toHaveLength(14);
+    expect(wed.can[(19 * 60 - 1020) / 30]).toEqual(["Seb", "Anna", "markus", "Lisa"]);
+    expect(blocks(wed)[0]).toMatchObject({ from: 1080, to: 1140 });
+  });
+
+  it("labels a handful of hours", () => {
+    expect(ticks({ from: 420, to: 1320 })).toEqual([7, 10, 13, 16, 19, 22]);
+    expect(ticks({ from: 1020, to: 1440 })).toEqual([17, 19, 21, 23]);
+    expect(ticks({ from: 1050, to: 1260 })).toEqual([18, 19, 20, 21]);
+  });
+
+  it("scrolls sideways on a phone when more days than 14 come", async () => {
+    serve({
+      "GET /api/v1/groups/1/availability": () => answer(200, { ...win, to: "2026-11-27" }),
+    });
+    renderWithQuery(<WhoCan group={1} />);
+    expect(await screen.findAllByRole("button", { name: /^Fr 27\.11\./ })).toHaveLength(2);
+    expect(document.querySelector("[data-scroll]")).toHaveClass("overflow-x-auto");
+  });
+});
+
 describe("WhoCanPage", () => {
   const group = (how: string) => ({
     id: 1,
@@ -212,6 +248,66 @@ describe("WhoCanPage", () => {
       "href",
       "/groups/1/who-can",
     );
+  });
+
+  it("shows only the hours someone chose, and keeps a new choice", async () => {
+    const sent: unknown[] = [];
+    let hours = { from: 17 * 60, to: 22 * 60 };
+    serve({
+      "GET /api/v1/me": () =>
+        answer(200, { email: "seb@example.at", name: "Seb", canInvite: true, whoCanHours: hours }),
+      "PUT /api/v1/me/who-can-hours": (body) => {
+        sent.push(body.body);
+        hours = body.body as typeof hours;
+        return answer(200, {
+          email: "seb@example.at",
+          name: "Seb",
+          canInvite: true,
+          whoCanHours: hours,
+        });
+      },
+      "GET /api/v1/groups/1": () => answer(200, group("member")),
+      "GET /api/v1/groups/1/availability": () => answer(200, win),
+      "GET /api/v1/groups/1/fours": () => answer(200, fours),
+    });
+    page();
+    const day = (await screen.findAllByRole("button", { name: /Mi 4\.11\./ }))[1]!;
+    // 17:00 to 22:00 is ten half hours.
+    expect(day.children).toHaveLength(10);
+
+    await userEvent.click(screen.getByRole("button", { name: "Uhrzeit" }));
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByLabelText("Von")).toHaveValue("1020");
+    await userEvent.selectOptions(within(sheet).getByLabelText("Bis"), "1440");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent).toEqual([{ from: 1020, to: 1440 }]);
+    expect(screen.getAllByRole("button", { name: /Mi 4\.11\./ })[1]!.children).toHaveLength(14);
+  });
+
+  it("goes back to 7 to 22, and a later From pushes Bis along", async () => {
+    serve({
+      "GET /api/v1/me": () =>
+        answer(200, {
+          email: "seb@example.at",
+          name: "Seb",
+          canInvite: true,
+          whoCanHours: { from: 420, to: 1320 },
+        }),
+      "PUT /api/v1/me/who-can-hours": () => problem(400, "invalid-hours"),
+      "GET /api/v1/groups/1": () => answer(200, group("member")),
+      "GET /api/v1/groups/1/availability": () => answer(200, win),
+    });
+    page();
+    await userEvent.click(await screen.findByRole("button", { name: "Uhrzeit" }));
+    const sheet = await screen.findByRole("dialog");
+    await userEvent.selectOptions(within(sheet).getByLabelText("Von"), "1260");
+    expect(within(sheet).getByLabelText("Bis")).toHaveValue("1380");
+    await userEvent.click(within(sheet).getByRole("button", { name: "7 bis 22 Uhr" }));
+    expect(within(sheet).getByLabelText("Von")).toHaveValue("420");
+    expect(within(sheet).getByLabelText("Bis")).toHaveValue("1320");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Speichern" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("nicht geklappt");
   });
 
   it("is only for members", async () => {

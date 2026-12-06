@@ -157,6 +157,21 @@ type Person struct {
 	Email    string
 	Name     string // "" until they gave one
 	Welcomed bool   // has seen /welcome (docs/design/help.md)
+	// The hours shown in Wer kann wann, minutes after midnight in Vienna
+	// (docs/design/groups.md); 7:00 to 22:00 until they change them.
+	From, To int
+}
+
+// The hours Wer kann wann may show: the availability grid, 6:00 to 24:00,
+// in half hours, at least two hours long.
+const (
+	earliest = 6 * 60
+	latest   = 24 * 60
+	shortest = 2 * 60
+)
+
+func validHours(from, to int) bool {
+	return from >= earliest && to <= latest && from%30 == 0 && to%30 == 0 && to-from >= shortest
 }
 
 // All is every group with its members, by id, for the hourly run that
@@ -215,7 +230,7 @@ func (s *Service) Seen(ctx context.Context, email string) (Person, error) {
 	err := s.pool.QueryRow(ctx,
 		`INSERT INTO people (email) VALUES ($1)
 		 ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
-		 RETURNING name, welcomed_at IS NOT NULL`, email).Scan(&name, &p.Welcomed)
+		 RETURNING name, welcomed_at IS NOT NULL, who_can_from, who_can_to`, email).Scan(&name, &p.Welcomed, &p.From, &p.To)
 	if name != nil {
 		p.Name = *name
 	}
@@ -240,6 +255,34 @@ func (s *Service) SetName(ctx context.Context, email, key, name string) (Person,
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO people (email, name) VALUES ($1, $2)
 			 ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name`, email, n); err != nil {
+			return err
+		}
+		return idempotency.Complete(ctx, tx, key, email)
+	})
+	if err != nil {
+		return Person{}, err
+	}
+	return s.Seen(ctx, email)
+}
+
+// SetHours sets the hours email sees in Wer kann wann.
+func (s *Service) SetHours(ctx context.Context, email, key string, from, to int) (Person, error) {
+	if !validHours(from, to) {
+		return Person{}, ErrInvalid
+	}
+	hash, err := idempotency.Hash("who-can-hours", [2]int{from, to})
+	if err != nil {
+		return Person{}, err
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		claim, err := idempotency.Begin(ctx, tx, key, email, "who-can-hours", hash)
+		if err != nil || claim.Replay {
+			return err
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO people (email, who_can_from, who_can_to) VALUES ($1, $2, $3)
+			 ON CONFLICT (email) DO UPDATE SET who_can_from = EXCLUDED.who_can_from, who_can_to = EXCLUDED.who_can_to`,
+			email, from, to); err != nil {
 			return err
 		}
 		return idempotency.Complete(ctx, tx, key, email)

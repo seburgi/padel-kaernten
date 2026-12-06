@@ -204,15 +204,17 @@ export const CHAPTERS: Chapter[] = [
         </p>
         <p>
           {b("Wer kann wann")}, im selben Blatt und unter Spiel vorschlagen, führt auf eine eigene
-          Seite: die nächsten 14 Tage der ganzen Gruppe, jede halbe Stunde von 7 bis 22 Uhr. Je
-          dunkler ein Feld, desto mehr von euch können. Ein Punkt heißt: vier können, und ein Platz
-          ist frei. Rot heißt: vier könnten, aber es gibt keinen passenden Platz. Leicht rot
-          hinterlegt ist jede halbe Stunde, in der gar kein Platz frei ist, ob ausgebucht oder noch
-          nicht zu buchen, egal wie viele können. Am Computer stehen die Namen da, wenn du mit der
-          Maus darüberfährst. Ein Tipp auf einen Tag zeigt seine Zeiten mit Namen und bei den roten,
-          warum es nicht passt: zu viert zu kurz, kein Platz frei, nur draußen oder nur in der Halle
-          frei, oder zu wenige fahren zu der Anlage, die frei wäre. Dazu, wer „Passt nicht“ gesagt
-          hat und wer den Tag noch offen hat.
+          Seite: die nächsten 14 Tage der ganzen Gruppe, jede halbe Stunde von 7 bis 22 Uhr. Unter{" "}
+          {b("Uhrzeit")} oben stellst du einmal ein, welche Stunden du sehen willst, etwa erst ab 17
+          Uhr; das gilt dann in jeder Gruppe und auf jedem Gerät. Je dunkler ein Feld, desto mehr
+          von euch können. Ein Punkt heißt: vier können, und ein Platz ist frei. Rot heißt: vier
+          könnten, aber es gibt keinen passenden Platz. Leicht rot hinterlegt ist jede halbe Stunde,
+          in der gar kein Platz frei ist, ob ausgebucht oder noch nicht zu buchen, egal wie viele
+          können. Am Computer stehen die Namen da, wenn du mit der Maus darüberfährst. Ein Tipp auf
+          einen Tag zeigt seine Zeiten mit Namen und bei den roten, warum es nicht passt: zu viert
+          zu kurz, kein Platz frei, nur draußen oder nur in der Halle frei, oder zu wenige fahren zu
+          der Anlage, die frei wäre. Dazu, wer „Passt nicht“ gesagt hat und wer den Tag noch offen
+          hat.
         </p>
         <p>
           Wo ihr spielt, wählt ihr unter {b("Verwalten")}: {b("Halle")}, {b("Freiluft")} oder{" "}

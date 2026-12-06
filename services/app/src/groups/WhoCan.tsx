@@ -9,21 +9,39 @@
 // so the open times stand out. It scales with the group, where a row per member
 // would not. Wide, the days are rows and a hover names who can; on a phone
 // the grid turns, days side by side and the time running down, and a tap on
-// a day opens it in the sheet as blocks of time with their names. Members
-// only (GET /groups/{id}/availability).
-import { useQuery } from "@tanstack/react-query";
+// a day opens it in the sheet as blocks of time with their names; more days
+// than fit scroll sideways, the hours staying put. Members only (GET
+// /groups/{id}/availability).
+//
+// The hours shown are each person's own, set once under "Uhrzeit" and kept
+// with them (PUT /me/who-can-hours; Seb, 2026-12-06): 7 to 22 until then,
+// 17 to 24 for someone who never plays before five.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type MouseEvent } from "react";
 import { Link } from "react-router";
-import { api, call, type AvailabilityDay, type FourHalfHour, type NoCourtDay } from "../api/client";
+import {
+  api,
+  call,
+  useWriteKey,
+  type AvailabilityDay,
+  type FourHalfHour,
+  type NoCourtDay,
+} from "../api/client";
 import { Sheet } from "@burgstaller/web/sheet";
-import { card, link, quiet } from "../ui";
+import { card, field, link, primary, quiet } from "../ui";
 import { GroupFrame } from "./Group";
+import { useMe } from "./groups";
 import { PageHead } from "../PageHead";
 
-const FIRST = 7 * 60;
 const STEP = 30;
-const LAST = 22 * 60;
-const SLOTS = (LAST - FIRST) / STEP;
+/** What everyone sees until they choose: 7 to 22. */
+export const HOURS: Hours = { from: 7 * 60, to: 22 * 60 };
+/** What may be chosen: the grid of Wann kann ich?, at least two hours. */
+const EARLIEST = 6 * 60;
+const LATEST = 24 * 60;
+const SHORTEST = 2 * 60;
+
+export type Hours = { from: number; to: number };
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const FOUR = 4;
 
@@ -63,7 +81,9 @@ function daysBetween(from: string, to: string): string[] {
 
 export type Day = {
   day: string;
-  /** Who can, per half hour from 7:00. */
+  /** The first half hour shown, minutes after midnight. */
+  first: number;
+  /** Who can, per half hour from first. */
   can: string[][];
   /** Where four can: whether a game fits, and why not; per half hour. */
   four: (FourHalfHour | undefined)[];
@@ -81,10 +101,14 @@ export function overlay(
   members: Member[],
   fours: FourHalfHour[] = [],
   noCourt: NoCourtDay[] = [],
+  hours: Hours = HOURS,
 ): Day[] {
+  const FIRST = hours.from;
+  const SLOTS = (hours.to - hours.from) / STEP;
   return daysBetween(from, to).map((day) => {
     const out: Day = {
       day,
+      first: FIRST,
       can: Array.from({ length: SLOTS }, () => []),
       four: Array.from({ length: SLOTS }, () => undefined),
       closed: Array.from({ length: SLOTS }, () => false),
@@ -127,7 +151,7 @@ export type Block = {
 export function blocks(d: Day): Block[] {
   const out: Block[] = [];
   d.can.forEach((who, i) => {
-    const from = FIRST + i * STEP;
+    const from = d.first + i * STEP;
     const four = d.four[i];
     const closed = d.closed[i]!;
     const last = out[out.length - 1];
@@ -189,6 +213,10 @@ function shade(n: number, miss = false, closed = false): string | undefined {
   return `color-mix(in srgb, var(--color-accent) ${pct}%, ${base})`;
 }
 
+/** The phone grid's columns: the hours, then the days, each at least so
+ * wide that 14 fit a phone; more scroll. */
+const columns = (n: number) => `1.875rem repeat(${n},minmax(1.25rem,1fr))`;
+
 /** A dot where four can and a game fits; without the fours (still loading,
  * or none), any four get one, as before. */
 function Cell({
@@ -223,8 +251,125 @@ function Cell({
 
 type Hover = { d: Day; i: number; x: number; y: number };
 
+/** The hours to label on the time axis: every one, two or three hours,
+ * so that a handful stand there; the last one only on the wide grid. */
+export function ticks(h: Hours): number[] {
+  const span = (h.to - h.from) / 60;
+  const every = span > 9 ? 3 : span > 4 ? 2 : 1;
+  const out: number[] = [];
+  for (let t = Math.ceil(h.from / 60); t * 60 <= h.to; t += every) out.push(t);
+  return out;
+}
+
+/** "Uhrzeit": the hours this person sees, chosen once and kept. */
+function HoursButton({ hours }: { hours: Hours }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={link} onClick={() => setOpen(true)}>
+        Uhrzeit
+      </button>
+      {open && (
+        <Sheet label="Uhrzeit" wide="float" onClose={() => setOpen(false)}>
+          <HoursForm hours={hours} onDone={() => setOpen(false)} />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+const choices = (from: number, to: number) => {
+  const out: number[] = [];
+  for (let t = from; t <= to; t += 60) out.push(t);
+  return out;
+};
+
+function HoursForm({ hours, onDone }: { hours: Hours; onDone: () => void }) {
+  const client = useQueryClient();
+  const key = useWriteKey();
+  const [from, setFrom] = useState(hours.from);
+  const [to, setTo] = useState(hours.to);
+  const save = useMutation({
+    mutationFn: (h: Hours) =>
+      call(
+        api.PUT("/api/v1/me/who-can-hours", {
+          params: { header: { "Idempotency-Key": key(h) } },
+          body: h,
+        }),
+      ),
+    onSuccess: (me) => {
+      client.setQueryData(["me"], me);
+      onDone();
+    },
+  });
+  const pick = (label: string, value: number, set: (v: number) => void, list: number[]) => (
+    <label className="block">
+      <span className="mb-1 block text-sm font-semibold">{label}</span>
+      <select
+        className={`${field} w-full`}
+        value={value}
+        onChange={(e) => set(Number(e.target.value))}
+      >
+        {list.map((t) => (
+          <option key={t} value={t}>
+            {clock(t)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate({ from, to });
+      }}
+    >
+      <h3 className="text-lg font-semibold">Welche Uhrzeit du siehst</h3>
+      <p className="mt-1 text-sm text-ink-muted">
+        Wer kann wann zeigt dir nur diese Stunden, in jeder Gruppe und bis du es wieder änderst. Die
+        anderen sehen weiter ihre eigenen.
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {pick(
+          "Von",
+          from,
+          (v) => {
+            setFrom(v);
+            if (to - v < SHORTEST) setTo(Math.min(LATEST, v + SHORTEST));
+          },
+          choices(EARLIEST, LATEST - SHORTEST),
+        )}
+        {pick("Bis", to, setTo, choices(from + SHORTEST, LATEST))}
+      </div>
+      {save.isError && (
+        <p className="mt-2 text-sm text-danger-text" role="alert">
+          Das hat nicht geklappt. Versuch es nochmal.
+        </p>
+      )}
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          className={quiet}
+          onClick={() => {
+            setFrom(HOURS.from);
+            setTo(HOURS.to);
+          }}
+        >
+          7 bis 22 Uhr
+        </button>
+        <button type="submit" className={primary} disabled={save.isPending}>
+          Speichern
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** The page: the grid with the group's name above it. */
 export function WhoCanPage() {
+  const me = useMe();
+  const hours = me.data?.whoCanHours ?? HOURS;
   return (
     <GroupFrame>
       {(g) =>
@@ -239,14 +384,18 @@ export function WhoCanPage() {
           </main>
         ) : (
           <main>
-            <PageHead title="Wer kann wann" back={{ to: `/groups/${g.id}`, label: g.name }}>
+            <PageHead
+              title="Wer kann wann"
+              back={{ to: `/groups/${g.id}`, label: g.name }}
+              action={<HoursButton hours={hours} />}
+            >
               Die nächsten 14 Tage der ganzen Gruppe. Ein Punkt heißt: vier können, und ein Platz
               ist frei. Rot heißt: vier können, aber kein passender Platz. Leicht rot hinterlegt: da
               ist gar kein Platz frei.{" "}
               <span className="md:hidden">Tipp einen Tag an, dann steht da, warum.</span>
               <span className="max-md:hidden">Klick einen Tag an, dann steht da, warum.</span>
             </PageHead>
-            <WhoCan group={g.id} area={g.area} />
+            <WhoCan group={g.id} area={g.area} hours={hours} />
           </main>
         )
       }
@@ -274,7 +423,20 @@ export function WhoCanLink({ group }: { group: number }) {
   );
 }
 
-export function WhoCan({ group, area = "alle" }: { group: number; area?: string }) {
+export function WhoCan({
+  group,
+  area = "alle",
+  hours = HOURS,
+}: {
+  group: number;
+  area?: string;
+  /** The hours shown: the person's own. */
+  hours?: Hours;
+}) {
+  const FIRST = hours.from;
+  const LAST = hours.to;
+  const slots = (LAST - FIRST) / STEP;
+  const marks = ticks(hours);
   const q = useQuery({
     queryKey: ["group-availability", group],
     queryFn: () =>
@@ -297,10 +459,19 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
 
   const known = fours.isSuccess;
   const days = q.data
-    ? overlay(q.data.from, q.data.to, q.data.members, fours.data?.halfHours, fours.data?.noCourt)
+    ? overlay(
+        q.data.from,
+        q.data.to,
+        q.data.members,
+        fours.data?.halfHours,
+        fours.data?.noCourt,
+        hours,
+      )
     : [];
+  const at = (h: number) => `${((h * 60 - FIRST) / (LAST - FIRST)) * 100}%`;
   const total = q.data?.members.length ?? 0;
-  const nobody = days.every((d) => d.can.every((w) => w.length === 0));
+  // Nobody at all, not only in these hours.
+  const nobody = !q.data?.members.some((m) => m.days.some((d) => d.spans.length > 0));
   const best = (d: Day) => Math.max(...d.can.map((w) => w.length));
   const misses = (d: Day) =>
     d.can.some((w, i) => w.length >= FOUR && d.four[i] && !d.four[i]!.fits);
@@ -345,9 +516,15 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
           >
             <div className="mb-1 grid grid-cols-[4.5rem_1fr] gap-3 font-mono text-[10px] text-ink-faint">
               <span />
-              <span className="flex justify-between">
-                {[7, 10, 13, 16, 19, 22].map((h) => (
-                  <span key={h}>{h}</span>
+              <span className="relative h-3.5">
+                {marks.map((h) => (
+                  <span
+                    key={h}
+                    className={`absolute ${h * 60 === LAST ? "-translate-x-full" : h * 60 === FIRST ? "" : "-translate-x-1/2"}`}
+                    style={{ left: at(h) }}
+                  >
+                    {h}
+                  </span>
                 ))}
               </span>
             </div>
@@ -365,7 +542,10 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
                   >
                     {dayLabel(d.day)}
                   </span>
-                  <span className="grid h-[18px] grid-cols-[repeat(30,minmax(0,1fr))] gap-px">
+                  <span
+                    className="grid h-[18px] gap-px"
+                    style={{ gridTemplateColumns: `repeat(${slots},minmax(0,1fr))` }}
+                  >
                     {d.can.map((w, i) => (
                       <Cell
                         key={i}
@@ -405,10 +585,14 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
             )}
           </div>
 
-          {/* Phone: the days side by side, the time running down. */}
-          <div className={`${card} p-2.5 md:hidden`}>
-            <div className="mb-1 grid grid-cols-[1.25rem_repeat(14,minmax(0,1fr))] gap-0.5 text-center font-mono text-[10px] leading-tight text-ink-muted">
-              <span />
+          {/* Phone: the days side by side, the time running down; more
+              days than fit scroll sideways under the hours. */}
+          <div className={`${card} overflow-x-auto py-2.5 pr-2.5 md:hidden`} data-scroll>
+            <div
+              className="mb-1 grid gap-0.5 text-center font-mono text-[10px] leading-tight text-ink-muted"
+              style={{ gridTemplateColumns: columns(days.length) }}
+            >
+              <span className="sticky left-0 z-10 bg-card pl-2.5 shadow-[2px_0_0_var(--color-card)]" />
               {days.map((d) => (
                 <span key={d.day}>
                   {dayLabel(d.day).slice(0, 2)}
@@ -418,23 +602,22 @@ export function WhoCan({ group, area = "alle" }: { group: number; area?: string 
                 </span>
               ))}
             </div>
-            <div className="grid grid-cols-[1.25rem_repeat(14,minmax(0,1fr))] gap-0.5">
-              <span className="relative font-mono text-[9.5px] text-ink-faint">
-                {[7, 10, 13, 16, 19].map((h) => (
-                  <span
-                    key={h}
-                    className="absolute right-0.5"
-                    style={{ top: `${((h * 60 - FIRST) / (LAST - FIRST)) * 100}%` }}
-                  >
-                    {h}
-                  </span>
-                ))}
+            <div className="grid gap-0.5" style={{ gridTemplateColumns: columns(days.length) }}>
+              <span className="sticky left-0 z-10 bg-card pl-2.5 shadow-[2px_0_0_var(--color-card)] font-mono text-[9.5px] text-ink-faint">
+                {marks
+                  .filter((h) => h * 60 < LAST)
+                  .map((h) => (
+                    <span key={h} className="absolute right-0.5" style={{ top: at(h) }}>
+                      {h}
+                    </span>
+                  ))}
               </span>
               {days.map((d) => (
                 <button
                   key={d.day}
                   type="button"
-                  className="grid grid-rows-[repeat(30,12px)] gap-px rounded-sm"
+                  className="grid gap-px rounded-sm"
+                  style={{ gridTemplateRows: `repeat(${slots},12px)` }}
                   aria-label={dayName(d)}
                   onClick={() => setOpen(d)}
                 >

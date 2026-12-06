@@ -88,7 +88,13 @@
   2026-11-04, feedback #73): `/groups/{id}/who-can`, linked from a card
   under Spiel vorschlagen with the group chosen on Spielen, from inside
   that sheet, and from Passt für vier when nothing fits. The next 14 days of the whole group, every half hour from
-  7 to 22 (Seb, 2026-10-31; times entered outside are not shown), the
+  7 to 22 (Seb, 2026-10-31; times entered outside are not shown) until
+  someone picks their own hours under "Uhrzeit" in the head (Seb,
+  2026-12-06: "nie vor 17:00"): from and to in whole hours between 6 and
+  24, at least two apart, kept per person in `people.who_can_from/to`
+  (`PUT /api/v1/me/who-can-hours`, returned in `GET /me` as
+  `whoCanHours`; the API takes any half hour). They hold in every group
+  and on every device; the others keep theirs. The
   darker the more members can (`groups/WhoCan.tsx`). `GET
   /api/v1/groups/{id}/availability` gives every member's spans and
   declined days, members only: an open group shows its members to anyone,
@@ -103,7 +109,8 @@
   the grid still shows, with a dot from four as before and no tint. Wide, the days are
   rows and a hover names who can in that half hour, and why not; a click
   opens the day. On a phone the grid turns, days side by side and the
-  time running down, and a tap on a day opens it in the app's sheet:
+  time running down; more days than fit (each at least 1.25rem) scroll
+  sideways under the hours, which stay. A tap on a day opens it in the app's sheet:
   blocks of time with their names, each block of four saying Platz frei
   or why not, then who declined and who left it open. Seb chose the
   overlay over a row per member because it scales with the group.
@@ -120,6 +127,9 @@
   everyone sees the same fits. Someone who never plays outdoors says so
   in the group, or the group picks Halle.
 - **Groups are not paged**: a person sees a handful.
+- **The hours of Wer kann wann are not per group, and not the group's**:
+  someone who never plays before five never does, in any group; a group
+  with its own hours would hide evenings from someone who can.
 - **No tab of its own for the groups, and Spielen keeps its name**
   (Seb, 2026-11-18): most have one group, so a tab would be a list of one,
   and the top of Spielen is personal and spans the groups. The chips put

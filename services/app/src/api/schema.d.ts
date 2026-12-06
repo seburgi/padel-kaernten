@@ -362,6 +362,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/me/who-can-hours": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * The hours the caller sees in Wer kann wann
+     * @description Minutes after midnight in Vienna, on the 30-minute grid from 360 to 1440, at least 120 apart (docs/design/groups.md). 400 invalid-hours otherwise.
+     */
+    put: operations["setMyWhoCanHours"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/me/welcomed": {
     parameters: {
       query?: never;
@@ -1019,6 +1039,7 @@ export interface components {
       name: string;
       /** @description Has seen /welcome; the app shows it until then (docs/design/help.md). */
       welcomed: boolean;
+      whoCanHours: components["schemas"]["Hours"];
     };
     Snapshot: {
       /** Format: date-time */
@@ -1161,6 +1182,11 @@ export interface components {
     Joined: {
       /** @description member, or requested for a group open on request. */
       state: string;
+    };
+    /** @description The hours Wer kann wann shows, minutes after midnight in Vienna; 420 to 1320 (7:00 to 22:00) until changed. */
+    Hours: {
+      from: number;
+      to: number;
     };
     NameChange: {
       name: string;
@@ -2108,6 +2134,34 @@ export interface operations {
     };
     responses: {
       /** @description The caller, with the name. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Me"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  setMyWhoCanHours: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description A UUID the client mints; a retry sends it again (standards/api/idempotency.md). */
+        "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Hours"];
+      };
+    };
+    responses: {
+      /** @description The caller, with the hours. */
       200: {
         headers: {
           [name: string]: unknown;

@@ -168,6 +168,28 @@ func (h *Handler) SetMyName(w http.ResponseWriter, r *http.Request, params gen.S
 	}
 }
 
+// SetMyWhoCanHours sets the hours the caller sees in Wer kann wann.
+func (h *Handler) SetMyWhoCanHours(w http.ResponseWriter, r *http.Request, params gen.SetMyWhoCanHoursParams) {
+	email, ok := h.person(w, r)
+	if !ok {
+		return
+	}
+	var body gen.Hours
+	if !decode(w, r, &body) {
+		return
+	}
+	p, err := h.Groups.SetHours(r.Context(), email, params.IdempotencyKey.String(), body.From, body.To)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, h.me(p))
+	case errors.Is(err, groups.ErrInvalid):
+		problem.Write(w, problem.New(http.StatusBadRequest, "invalid-hours",
+			"Hours run from 6:00 to 24:00 in half hours, at least two hours long", ""))
+	default:
+		h.groupError(w, r, err)
+	}
+}
+
 // MarkWelcomed records that the caller has seen /welcome.
 func (h *Handler) MarkWelcomed(w http.ResponseWriter, r *http.Request, params gen.MarkWelcomedParams) {
 	email, ok := h.person(w, r)
@@ -184,7 +206,8 @@ func (h *Handler) MarkWelcomed(w http.ResponseWriter, r *http.Request, params ge
 
 // me is how the API says who someone is.
 func (h *Handler) me(p groups.Person) gen.Me {
-	return gen.Me{Email: p.Email, Name: p.Name, CanInvite: p.Email == h.Owner, Welcomed: p.Welcomed}
+	return gen.Me{Email: p.Email, Name: p.Name, CanInvite: p.Email == h.Owner, Welcomed: p.Welcomed,
+		WhoCanHours: gen.Hours{From: p.From, To: p.To}}
 }
 
 func (h *Handler) answerGroup(w http.ResponseWriter, r *http.Request, status int, g groups.Group, err error) {
