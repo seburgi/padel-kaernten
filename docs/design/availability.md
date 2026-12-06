@@ -5,7 +5,7 @@
 - **Availability belongs to the person, not to a group**: every group they
   are in sees the same (`internal/availability`).
 - **Spans on calendar days**, in minutes after midnight in Vienna, on a
-  30-minute grid from 6:00 (360) to 24:00 (1440), for today and the 13
+  30-minute grid from 6:00 (360) to 24:00 (1440), for today and the 27
   days after it (`GET /api/v1/availability` says the window). As many
   spans a day as one likes; `PUT /api/v1/availability/days/{day}`
   replaces a day's, and overlapping or touching spans become one. A day
@@ -33,7 +33,7 @@
   asks for, Wann passt es? (`games.md`; Seb, 2026-12-06).
 - **In the app** (`services/app/src/availability`, `/availability`, "Wann
   kann ich?", named as its tab since 2026-11-06; on a phone a tab of its own after Spielen,
-  then Plätze and Mehr, Seb 2026-10-29/30; on a wide screen the same order): the 14 days as rows, each a line from 6 to 24 with its
+  then Plätze and Mehr, Seb 2026-10-29/30; on a wide screen the same order): the 28 days (four weeks, Seb 2026-12-06; 14 until then) as rows, each a line from 6 to 24 with its
   spans filled in. A row opens an editor (on a phone the app's sheet, `platform.md`, wider in
   its row; closing it saves nothing; Seb, 2026-10-29/30). On top, two
   chips that save at a tap and close (Seb, 2026-11-04): "Passt nicht"
@@ -48,8 +48,10 @@
   own weekday's usual and leaves days without one as they were. Several
   days have no "merken". A declined row is hatched and says "Passt nicht"; an
   open one says "offen · antippen" in the warning colour (Seb,
-  2026-10-29), and above the rows "Noch offen: n von 14 Tagen" says
-  what is left to think about. A declined day without times has no
+  2026-10-29), and above the rows "In den nächsten zwei Wochen noch offen: n von 14
+  Tagen" says what is left to think about. Like the Sunday reminder and
+  `daysEntered`, it counts only the first 14 days (`availability.NearDays`):
+  weeks three and four are for planning ahead, nobody is asked to fill them. A declined day without times has no
   Speichern; Speichern after removing a day's times keeps a declined day
   declined. A button fills the open days that have a usual time, one
   day after another, on request. Venues are chips from the latest

@@ -31,7 +31,7 @@ func mustZone(name string) *time.Location {
 }
 
 // Days is how far ahead a snapshot looks.
-const Days = 14
+const Days = 28
 
 // Snapshot is what the booking sites showed at TakenAt.
 type Snapshot struct {

@@ -23,7 +23,7 @@ export function Propose({ group, name }: { group: number; name?: string }) {
     {
       to: `/groups/${group}/who-can`,
       label: "Wer kann wann",
-      note: "14 Tage auf einen Blick, und warum es wann nicht passt",
+      note: "Vier Wochen auf einen Blick, und warum es wann nicht passt",
     },
     { to: "/", label: "Freien Platz selbst wählen", note: "Alle Plätze, dann die Gruppe fragen" },
   ];

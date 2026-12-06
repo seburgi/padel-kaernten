@@ -64,7 +64,9 @@ Italian, on `<venue>.wansport.com`.
 - `dati.sedi[].risorse[]` are the courts, `tslots` the opening grid (30
   minutes), `listaPrenotazioni` the bookings. Free is the grid minus the
   bookings. `isFuoriFinestraTemporale: true` means the day is outside the
-  booking window.
+  booking window (Arena One: about ten days ahead). A day with no court
+  inside the window is `notBookable`, not "no court free" (since
+  2026-12-06, when the snapshot grew to 28 days).
 
 ### Eversports (`eversports.go`)
 
@@ -81,7 +83,9 @@ Behind Cloudflare.
   Free is the grid minus that list.
 - The ids: open `/sb/<slug>` in a browser, click "next week" and read the
   body of `calendar/update`. The court ids come from the HTML.
-- At most 21 days ahead (`data-max-calendar-days`).
+- At most 21 days ahead (`data-max-calendar-days`, `eversportsMaxDays`).
+  Later days of the snapshot are not asked and are `notBookable`: the
+  calendar still shows its grid there, all free, though nobody can book.
 
 ### Padelmates (`padelmates.go`)
 

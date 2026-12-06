@@ -2,7 +2,7 @@
 // to (docs/design/availability.md). It belongs to the person, not to a
 // group: every group they are in sees the same. Times are calendar days in
 // Vienna plus minutes after midnight, on a 30-minute grid from 6:00 to
-// 24:00, for today and the 13 days after it.
+// 24:00, for today and the 27 days after it (four weeks, Seb 2026-12-06).
 package availability
 
 import (
@@ -25,15 +25,20 @@ const (
 	Step  = 30
 	First = 6 * 60
 	Last  = 24 * 60
-	// Days is how far ahead one can say when they can: today and 13 more.
-	Days = 14
+	// Days is how far ahead one can say when they can: today and 27 more
+	// (Seb 2026-12-06: "4 Wochen im Voraus buchen").
+	Days = 28
+	// NearDays are the days Entered counts, for the reminder and "n von 14
+	// Tagen eingetragen": the next two weeks, today included. Weeks three
+	// and four are there to plan ahead, nobody is asked to fill them.
+	NearDays = 14
 )
 
 var (
 	// ErrInvalid means spans off the grid, outside 6:00 to 24:00, or empty,
 	// or spans on a day declined.
 	ErrInvalid = errors.New("invalid spans")
-	// ErrOutside means a day before today or more than 13 days ahead.
+	// ErrOutside means a day before today or more than 27 days ahead.
 	ErrOutside = errors.New("day outside the window")
 	// ErrUnknownVenue means a venue id that is not in venues.json.
 	ErrUnknownVenue = errors.New("unknown venue")
@@ -303,10 +308,12 @@ func (s *Service) SetVenues(ctx context.Context, email, key string, venues []str
 	return out, err
 }
 
-// Entered is, per address, how many days of the window it has said
-// something about: spans, or declined. Addresses with none are left out.
+// Entered is, per address, how many of the NearDays days from today it
+// has said something about: spans, or declined. Addresses with none are left out.
 func (s *Service) Entered(ctx context.Context, emails []string) (map[string]int, error) {
-	from, to := s.Window()
+	from, _ := s.Window()
+	first, _ := time.Parse(time.DateOnly, from)
+	to := first.AddDate(0, 0, NearDays-1).Format(time.DateOnly)
 	rows, err := s.pool.Query(ctx,
 		`SELECT email, count(DISTINCT day) FROM (
 		   SELECT email, day FROM availability_spans

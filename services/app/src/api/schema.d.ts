@@ -408,7 +408,7 @@ export interface paths {
     };
     /**
      * When the caller can play, their usual weekdays, and where they drive to
-     * @description For today in Vienna and the 13 days after it (docs/design/availability.md). Only days with spans are listed.
+     * @description For today in Vienna and the 27 days after it (docs/design/availability.md). Only days with spans are listed.
      */
     get: operations["getAvailability"];
     put?: never;
@@ -431,7 +431,7 @@ export interface paths {
     get?: never;
     /**
      * Replace one day
-     * @description Spans on a 30-minute grid from 6:00 to 24:00; overlapping or touching ones become one. declined with no spans says the day does not suit; no spans and not declined leaves the day open. 400 invalid-spans, also for spans on a declined day; 400 outside-window for a day before today or more than 13 days ahead.
+     * @description Spans on a 30-minute grid from 6:00 to 24:00; overlapping or touching ones become one. declined with no spans says the day does not suit; no spans and not declined leaves the day open. 400 invalid-spans, also for spans on a declined day; 400 outside-window for a day before today or more than 27 days ahead.
      */
     put: operations["setAvailabilityDay"];
     post?: never;
@@ -533,7 +533,7 @@ export interface paths {
     };
     /**
      * When each member can play, for "Wer kann wann"
-     * @description Every member's spans and declined days in the window (today and the 13 days after it, in Vienna). Members only; 404 no-group otherwise, also for an open group someone can see but is not in.
+     * @description Every member's spans and declined days in the window (today and the 27 days after it, in Vienna). Members only; 404 no-group otherwise, also for an open group someone can see but is not in.
      */
     get: operations["getGroupAvailability"];
     put?: never;

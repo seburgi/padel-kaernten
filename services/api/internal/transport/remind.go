@@ -13,7 +13,7 @@ import (
 	"github.com/seburgi/padel-kaernten/services/api/internal/platform/problem"
 )
 
-// RemindOpen is how many open days of the 14 bring the reminder (Seb,
+// RemindOpen is how many open days of the next 14 (availability.NearDays) bring the reminder (Seb,
 // 2026-11-04: "Nehmen wir 5 Tage").
 const RemindOpen = 5
 
@@ -41,7 +41,7 @@ func (h *Handler) remindTask(w http.ResponseWriter, r *http.Request) {
 	today, _ := h.Availability.Window()
 	reminded := 0
 	for _, email := range members {
-		open := availability.Days - entered[email]
+		open := availability.NearDays - entered[email]
 		if open < RemindOpen || h.Queue == nil {
 			continue
 		}

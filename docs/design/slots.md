@@ -2,7 +2,7 @@
 
 ## How it works
 
-- **One snapshot** of every venue's free courts for the next 14 days is
+- **One snapshot** of every venue's free courts for the next 28 days (four weeks; Seb 2026-12-06, "4 Wochen im Voraus buchen"; 14 until then) is
   kept in Postgres (`snapshot`, one row, the JSON as the API hands it out,
   and when it was taken). `GET /api/v1/slots` returns it with an `ETag`,
   so an unchanged snapshot is a 304. Before the first one it is a 503

@@ -28,15 +28,25 @@ var (
 
 const eversportsBase = "https://www.eversports.at"
 
+// eversportsMaxDays is how far ahead Eversports books (the page's
+// data-max-calendar-days); later days are not asked and not bookable.
+const eversportsMaxDays = 21
+
 func eversports(ctx context.Context, c *Client, v config, days []time.Time) (result, error) {
 	base := eversportsBase
 	r := result{free: newFree(), links: map[string]string{}, step: 60, areas: map[string]string{}}
 	wanted := map[string]bool{}
+	cutoff := days[0].AddDate(0, 0, eversportsMaxDays)
+	last := days[0]
 	for _, d := range days {
+		if !d.Before(cutoff) {
+			r.notBookable = append(r.notBookable, isoDay(d))
+			continue
+		}
 		wanted[isoDay(d)] = true
+		last = d
 	}
 	hdr := http.Header{"X-Requested-With": {"XMLHttpRequest"}}
-	last := days[len(days)-1]
 	for start := days[0]; !start.After(last); start = start.AddDate(0, 0, 7) {
 		form := url.Values{
 			"facilityId": {strconv.Itoa(v.FacilityID)}, "facilitySlug": {v.FacilitySlug},

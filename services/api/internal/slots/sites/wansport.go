@@ -68,6 +68,14 @@ func wansport(ctx context.Context, c *Client, v config, days []time.Time) (resul
 }
 
 func wansportDayInto(data wansportDay, day time.Time, r *result) error {
+	// A day with no court inside the booking window is one the site does
+	// not take bookings for yet (Arena One: about ten days ahead).
+	bookable := false
+	defer func() {
+		if !bookable {
+			r.notBookable = append(r.notBookable, isoDay(day))
+		}
+	}()
 	for _, sede := range data.Dati.Sedi {
 		for _, res := range sede.Risorse {
 			court := strings.TrimSpace(res.Nome)
@@ -80,6 +88,7 @@ func wansportDayInto(data wansportDay, day time.Time, r *result) error {
 			if res.IsFuoriFinestraTemporale {
 				continue
 			}
+			bookable = true
 			type span struct{ b, e time.Time }
 			var booked []span
 			for _, p := range res.ListaPrenotazioni {

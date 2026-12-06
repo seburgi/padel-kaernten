@@ -140,6 +140,9 @@ func TestTake(t *testing.T) {
 	if arena.Failed || len(arena.Courts) != 2 || slots(arena, "2026-10-27") == 0 || slots(arena, "2026-11-07") != 0 {
 		t.Errorf("arena one: failed %v, %d courts, %d slots", arena.Failed, len(arena.Courts), slots(arena, "2026-10-27"))
 	}
+	if len(arena.NotBookable) != Days-1 || arena.NotBookable[0] != "2026-10-28" {
+		t.Errorf("arena one not bookable: %v", arena.NotBookable)
+	}
 	for _, s := range arena.Courts[0].Free {
 		if s.PricePerHour == nil || (s.PricePerHour.Amount != 4000 && s.PricePerHour.Amount != 4800) {
 			t.Errorf("arena one: price %v at %d", s.PricePerHour, s.From)
@@ -162,6 +165,10 @@ func TestTake(t *testing.T) {
 	if len(c2.Free) != 1 || c2.Free[0].From != 1020 {
 		t.Errorf("court 2: %+v", c2.Free)
 	}
+	// Past its 21 days Eversports is not asked; those days are not bookable.
+	if len(smash.NotBookable) != Days-eversportsMaxDays || smash.NotBookable[0] != "2026-11-17" {
+		t.Errorf("smash not bookable: %v", smash.NotBookable)
+	}
 
 	// Padelmates: only padel courts, the area from the site, the days it
 	// does not take yet.
@@ -169,7 +176,7 @@ func TestTake(t *testing.T) {
 	if len(moos.Courts) != 2 || moos.Courts[0].Area != "freiluft" || slots(moos, "2026-10-27") == 0 {
 		t.Errorf("moosburg: %+v", moos.Courts)
 	}
-	if len(moos.NotBookable) != 13 || moos.NotBookable[0] != "2026-10-28" {
+	if len(moos.NotBookable) != Days-1 || moos.NotBookable[0] != "2026-10-28" {
 		t.Errorf("moosburg not bookable: %v", moos.NotBookable)
 	}
 }

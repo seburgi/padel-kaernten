@@ -81,13 +81,13 @@
   and has "Link schicken": the phone's share sheet, or the clipboard
   without one, with the address and the email to sign in with (Seb,
   2026-11-04).
-- The member list carries `daysEntered`, on how many of the next 14 days
+- The member list carries `daysEntered`, on how many of the next 14 days (`availability.NearDays`, also when the window is 28)
   each member said when they can (`availability.md`); transport joins the
   two slices.
 - **Wer kann wann** (Seb, 2026-10-31, feedback #68; its own page since
   2026-11-04, feedback #73): `/groups/{id}/who-can`, linked from a card
   under Spiel vorschlagen with the group chosen on Spielen, from inside
-  that sheet, and from Passt für vier when nothing fits. The next 14 days of the whole group, every half hour from
+  that sheet, and from Passt für vier when nothing fits. The next 28 days of the whole group (14 until 2026-12-06), every half hour from
   7 to 22 (Seb, 2026-10-31; times entered outside are not shown) until
   someone picks their own hours under "Uhrzeit" in the head (Seb,
   2026-12-06: "nie vor 17:00"): from and to in whole hours between 6 and

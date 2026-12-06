@@ -99,7 +99,7 @@ func (h *Handler) availabilityError(w http.ResponseWriter, r *http.Request, err 
 	case errors.Is(err, availability.ErrInvalid):
 		problem.Write(w, problem.New(http.StatusBadRequest, "invalid-spans", "Spans are on the half hour, from 6:00 to 24:00, and a declined day has none", ""))
 	case errors.Is(err, availability.ErrOutside):
-		problem.Write(w, problem.New(http.StatusBadRequest, "outside-window", "Only today and the next 13 days", ""))
+		problem.Write(w, problem.New(http.StatusBadRequest, "outside-window", "Only today and the next 27 days", ""))
 	case errors.Is(err, availability.ErrUnknownVenue):
 		problem.Write(w, problem.New(http.StatusBadRequest, "unknown-venue", "No such venue", err.Error()))
 	case errors.Is(err, idempotency.ErrKeyReused):

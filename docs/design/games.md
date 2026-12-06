@@ -62,7 +62,7 @@
   `none` the venues of the area that take no bookings for the day yet.
   Past starts are left out, as in the fits. Computed on request, from the
   same snapshot; 503 `no-snapshot` without one. Beside them, `noCourt`
-  (`NoCourt`; Seb, 2026-12-04, feedback #78): every half hour of the 14
+  (`NoCourt`; Seb, 2026-12-04, feedback #78): every half hour of the 28
   days, however many can, in which no court of the group's area is free
   for a game of the shortest length (60 minutes) covering it, so a lone
   free half hour counts as none; booked out and not open yet are alike.

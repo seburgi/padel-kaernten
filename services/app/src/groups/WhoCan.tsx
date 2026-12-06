@@ -1,6 +1,6 @@
 // Wer kann wann, a group's own page (/groups/:id/who-can; Seb, 2026-11-04,
 // feedback #73; first on the group's page, 2026-10-31, feedback #68): the
-// next 14 days, every half hour from 7 to 22 (times entered outside are
+// next four weeks (28 days), every half hour from 7 to 22 (times entered outside are
 // left out), the darker the more members can. Where four or more can, the
 // cell says whether a game fits: a dot when a court of the group's area is
 // free, red when none suits, and the day's sheet says why (GET
@@ -389,9 +389,9 @@ export function WhoCanPage() {
               back={{ to: `/groups/${g.id}`, label: g.name }}
               action={<HoursButton hours={hours} />}
             >
-              Die nächsten 14 Tage der ganzen Gruppe. Ein Punkt heißt: vier können, und ein Platz
-              ist frei. Rot heißt: vier können, aber kein passender Platz. Leicht rot hinterlegt: da
-              ist gar kein Platz frei.{" "}
+              Die nächsten vier Wochen der ganzen Gruppe. Ein Punkt heißt: vier können, und ein
+              Platz ist frei. Rot heißt: vier können, aber kein passender Platz. Leicht rot
+              hinterlegt: da ist gar kein Platz frei.{" "}
               <span className="md:hidden">Tipp einen Tag an, dann steht da, warum.</span>
               <span className="max-md:hidden">Klick einen Tag an, dann steht da, warum.</span>
             </PageHead>
@@ -413,7 +413,7 @@ export function WhoCanLink({ group }: { group: number }) {
       <span className="min-w-0">
         <span className="block font-semibold">Wer kann wann</span>
         <span className="block text-sm text-ink-muted">
-          Die nächsten 14 Tage auf einen Blick, und warum es wann nicht passt
+          Die nächsten vier Wochen auf einen Blick, und warum es wann nicht passt
         </span>
       </span>
       <span aria-hidden="true" className="text-xl text-ink-muted">

@@ -83,13 +83,13 @@ export const CHAPTERS: Chapter[] = [
   {
     id: "zeiten",
     title: "Wann kann ich?",
-    lead: "Du sagst einmal, wann du in den nächsten zwei Wochen spielen kannst. Alle deine Gruppen sehen es.",
+    lead: "Du sagst einmal, wann du in den nächsten vier Wochen spielen kannst. Alle deine Gruppen sehen es.",
     body: (
       <>
         <p>
-          {b("Wann kann ich?")}, am Handy unten, sonst oben, führt zu den nächsten 14 Tagen, jeder
-          als Zeile von 6 bis 24 Uhr. Tipp auf einen Tag und wähl, von wann bis wann du kannst, in
-          halben Stunden. Schneller geht es mit {b("Früh 7–9")}, {b("Mittag 12–14")},{" "}
+          {b("Wann kann ich?")}, am Handy unten, sonst oben, führt zu den nächsten vier Wochen,
+          jeder Tag als Zeile von 6 bis 24 Uhr. Tipp auf einen Tag und wähl, von wann bis wann du
+          kannst, in halben Stunden. Schneller geht es mit {b("Früh 7–9")}, {b("Mittag 12–14")},{" "}
           {b("Abend ab 18")} oder {b("Ganzer Tag")}. Mit {b("+ Noch eine Zeit")} trägst du mehrere
           Zeiten an einem Tag ein.
         </p>
@@ -204,17 +204,17 @@ export const CHAPTERS: Chapter[] = [
         </p>
         <p>
           {b("Wer kann wann")}, im selben Blatt und unter Spiel vorschlagen, führt auf eine eigene
-          Seite: die nächsten 14 Tage der ganzen Gruppe, jede halbe Stunde von 7 bis 22 Uhr. Unter{" "}
-          {b("Uhrzeit")} oben stellst du einmal ein, welche Stunden du sehen willst, etwa erst ab 17
-          Uhr; das gilt dann in jeder Gruppe und auf jedem Gerät. Je dunkler ein Feld, desto mehr
-          von euch können. Ein Punkt heißt: vier können, und ein Platz ist frei. Rot heißt: vier
-          könnten, aber es gibt keinen passenden Platz. Leicht rot hinterlegt ist jede halbe Stunde,
-          in der gar kein Platz frei ist, ob ausgebucht oder noch nicht zu buchen, egal wie viele
-          können. Am Computer stehen die Namen da, wenn du mit der Maus darüberfährst. Ein Tipp auf
-          einen Tag zeigt seine Zeiten mit Namen und bei den roten, warum es nicht passt: zu viert
-          zu kurz, kein Platz frei, nur draußen oder nur in der Halle frei, oder zu wenige fahren zu
-          der Anlage, die frei wäre. Dazu, wer „Passt nicht“ gesagt hat und wer den Tag noch offen
-          hat.
+          Seite: die nächsten vier Wochen der ganzen Gruppe, jede halbe Stunde von 7 bis 22 Uhr.
+          Unter {b("Uhrzeit")} oben stellst du einmal ein, welche Stunden du sehen willst, etwa erst
+          ab 17 Uhr; das gilt dann in jeder Gruppe und auf jedem Gerät. Je dunkler ein Feld, desto
+          mehr von euch können. Ein Punkt heißt: vier können, und ein Platz ist frei. Rot heißt:
+          vier könnten, aber es gibt keinen passenden Platz. Leicht rot hinterlegt ist jede halbe
+          Stunde, in der gar kein Platz frei ist, ob ausgebucht oder noch nicht zu buchen, egal wie
+          viele können. Am Computer stehen die Namen da, wenn du mit der Maus darüberfährst. Ein
+          Tipp auf einen Tag zeigt seine Zeiten mit Namen und bei den roten, warum es nicht passt:
+          zu viert zu kurz, kein Platz frei, nur draußen oder nur in der Halle frei, oder zu wenige
+          fahren zu der Anlage, die frei wäre. Dazu, wer „Passt nicht“ gesagt hat und wer den Tag
+          noch offen hat.
         </p>
         <p>
           Wo ihr spielt, wählt ihr unter {b("Verwalten")}: {b("Halle")}, {b("Freiluft")} oder{" "}
@@ -284,7 +284,7 @@ export const CHAPTERS: Chapter[] = [
       },
       {
         name: "wer-kann",
-        alt: "Wer kann wann: die nächsten 14 Tage nebeneinander, die Uhrzeit nach unten, abends dunkle Felder mit Punkt, wo vier können und ein Platz frei ist, rote, wo keiner passt, und leicht rot hinterlegte, wo gar kein Platz frei ist.",
+        alt: "Wer kann wann: die nächsten Tage nebeneinander, die Uhrzeit nach unten, abends dunkle Felder mit Punkt, wo vier können und ein Platz frei ist, rote, wo keiner passt, und leicht rot hinterlegte, wo gar kein Platz frei ist.",
       },
       {
         name: "spiele-fast",

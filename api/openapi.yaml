@@ -465,7 +465,7 @@ paths:
       operationId: getAvailability
       summary: When the caller can play, their usual weekdays, and where they drive to
       description: >-
-        For today in Vienna and the 13 days after it (docs/design/availability.md).
+        For today in Vienna and the 27 days after it (docs/design/availability.md).
         Only days with spans are listed.
       responses:
         "200":
@@ -492,7 +492,7 @@ paths:
         ones become one. declined with no spans says the day does not suit;
         no spans and not declined leaves the day open. 400 invalid-spans,
         also for spans on a declined day; 400 outside-window for a day
-        before today or more than 13 days ahead.
+        before today or more than 27 days ahead.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -612,7 +612,7 @@ paths:
       summary: When each member can play, for "Wer kann wann"
       description: >-
         Every member's spans and declined days in the window (today and the
-        13 days after it, in Vienna). Members only; 404 no-group otherwise,
+        27 days after it, in Vienna). Members only; 404 no-group otherwise,
         also for an open group someone can see but is not in.
       responses:
         "200":

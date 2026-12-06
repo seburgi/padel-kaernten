@@ -1,4 +1,4 @@
-// When can I? (docs/design/availability.md): the next 14 days on a line from
+// When can I? (docs/design/availability.md): the next four weeks (28 days) on a line from
 // 6 to 24, a day opens to say when, in half hours and as many spans as one
 // likes, or that it does not suit ("Passt nicht"). A day with nothing is
 // still open: it means "can't" too, but the others may ask. What someone
@@ -40,7 +40,7 @@ const KEY = ["availability"];
 function errorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.kind === "invalid-spans") return "Die Zeiten passen nicht: halbe Stunden von 6 bis 24.";
-    if (e.kind === "outside-window") return "Nur heute und die nächsten 13 Tage.";
+    if (e.kind === "outside-window") return "Nur heute und die nächsten 27 Tage.";
     if (e.kind === "unknown-venue") return "Diese Anlage gibt es nicht mehr.";
   }
   return "Das hat nicht geklappt. Versuch es nochmal.";
@@ -97,7 +97,7 @@ export function Availability() {
   return (
     <main>
       <PageHead title="Wann kann ich?">
-        Für die nächsten zwei Wochen. Tipp auf einen Tag und sag, von wann bis wann, oder dass er
+        Für die nächsten vier Wochen. Tipp auf einen Tag und sag, von wann bis wann, oder dass er
         nicht passt. Ein offener Tag zählt wie „kann nicht“, aber die anderen fragen dich vielleicht
         noch.{" "}
         <Link to="/help#zeiten" className={link}>
@@ -247,16 +247,23 @@ export function Availability() {
   );
 }
 
-/** How many days are still open, so one sees what is left to think about. */
+/** How many of the next two weeks are still open, so one sees what is
+ * left to think about. Weeks three and four are there to plan ahead; like
+ * the Sunday reminder, the count leaves them out. */
 function Open({ mine }: { mine: Mine }) {
-  const all = daysBetween(mine.from, mine.to);
-  const open = all.filter((day) => !mine.days.some((d) => d.day === day)).length;
+  const near = daysBetween(mine.from, mine.to).slice(0, NEAR_DAYS);
+  const open = near.filter((day) => !mine.days.some((d) => d.day === day)).length;
   return (
     <p className="text-sm text-ink-muted">
-      {open === 0 ? "Alle Tage sind eingetragen." : `Noch offen: ${open} von ${all.length} Tagen`}
+      {open === 0
+        ? "Die nächsten zwei Wochen sind eingetragen."
+        : `In den nächsten zwei Wochen noch offen: ${open} von ${near.length} Tagen`}
     </p>
   );
 }
+
+/** The days the reminder counts (availability.NearDays in the API). */
+const NEAR_DAYS = 14;
 
 /** The day from 6 to 24, with the spans filled in; hatched when it does
  * not suit. */

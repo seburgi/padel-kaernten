@@ -60,7 +60,7 @@ func setup(t *testing.T) *availability.Service {
 func TestDays(t *testing.T) {
 	s := setup(t)
 	ctx := t.Context()
-	if from, to := s.Window(); from != "2026-10-28" || to != "2026-11-10" {
+	if from, to := s.Window(); from != "2026-10-28" || to != "2026-11-24" {
 		t.Fatalf("window: %s %s", from, to)
 	}
 	k := key()
@@ -75,9 +75,12 @@ func TestDays(t *testing.T) {
 		t.Errorf("a key for another day: %v", err)
 	}
 	if _, err := s.SetDay(ctx, anna, key(), "2026-11-10", []span{{1080, 1200}}, false); err != nil {
+		t.Errorf("the fourteenth day: %v", err)
+	}
+	if _, err := s.SetDay(ctx, lisa, key(), "2026-11-24", []span{{1080, 1200}}, false); err != nil {
 		t.Errorf("the last day: %v", err)
 	}
-	for _, day := range []string{"2026-10-27", "2026-11-11", "2026-13-01", "28.10.2026"} {
+	for _, day := range []string{"2026-10-27", "2026-11-25", "2026-13-01", "28.10.2026"} {
 		if _, err := s.SetDay(ctx, anna, key(), day, nil, false); !errors.Is(err, availability.ErrOutside) {
 			t.Errorf("%s: %v", day, err)
 		}
@@ -96,6 +99,7 @@ func TestDays(t *testing.T) {
 	if got, err := s.SetDay(ctx, anna, key(), "2026-11-10", nil, false); err != nil || len(got.Spans) != 0 || got.Declined {
 		t.Errorf("clear: %v %v", got, err)
 	}
+	// Entered counts only the next two weeks: Lisa's 2026-11-24 is not one.
 	entered, err := s.Entered(ctx, []string{anna, lisa, "markus@example.at"})
 	if err != nil || !reflect.DeepEqual(entered, map[string]int{anna: 1, lisa: 1}) {
 		t.Errorf("entered: %v %v", entered, err)

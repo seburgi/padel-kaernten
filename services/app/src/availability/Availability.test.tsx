@@ -73,7 +73,9 @@ describe("Availability", () => {
     // Saturday: a quick choice, another span, then save.
     await userEvent.click(screen.getByRole("button", { name: "Sa 31.10.: noch offen" }));
     expect(screen.getByText(/Noch offen: zählt wie „kann nicht“/)).toBeInTheDocument();
-    expect(screen.getByText("Noch offen: 13 von 14 Tagen")).toBeInTheDocument();
+    expect(
+      screen.getByText("In den nächsten zwei Wochen noch offen: 13 von 14 Tagen"),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Früh 7–9" }));
     await userEvent.click(screen.getByRole("button", { name: "+ Noch eine Zeit" }));
     await userEvent.selectOptions(screen.getByLabelText("Von", { selector: "#from-1" }), "1080");
@@ -240,7 +242,9 @@ describe("Availability", () => {
       await screen.findByRole("button", { name: "Fr 6.11.: 18:00–21:00" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fr 30.10.: passt nicht" })).toBeInTheDocument();
-    expect(screen.getByText("Noch offen: 11 von 14 Tagen")).toBeInTheDocument();
+    expect(
+      screen.getByText("In den nächsten zwei Wochen noch offen: 11 von 14 Tagen"),
+    ).toBeInTheDocument();
   });
 
   it("says when every day is entered", async () => {
@@ -248,7 +252,9 @@ describe("Availability", () => {
     mine.to = "2026-10-29";
     api(mine, []);
     renderWithQuery(<Availability />);
-    expect(await screen.findByText("Alle Tage sind eingetragen.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Die nächsten zwei Wochen sind eingetragen."),
+    ).toBeInTheDocument();
   });
 
   it("says what went wrong", async () => {
@@ -271,7 +277,7 @@ describe("Availability", () => {
     expect(await screen.findByText(/halbe Stunden von 6 bis 24/)).toBeInTheDocument();
     // The retries of the same day keep its key.
     await userEvent.click(screen.getByRole("button", { name: "Speichern" }));
-    expect(await screen.findByText(/nächsten 13 Tage/)).toBeInTheDocument();
+    expect(await screen.findByText(/nächsten 27 Tage/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await screen.findByRole("button", { name: "Sa 31.10.: 12:00–14:00" });
     const sat = calls.filter((c) => c.url.pathname.endsWith("2026-10-31"));
