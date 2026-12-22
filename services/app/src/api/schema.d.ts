@@ -1405,6 +1405,8 @@ export interface components {
       on: boolean;
     };
     Konto: {
+      /** @description The shares of booked games that are not over yet, as they will go on the account once the game is over (kind coming, id 0, at the game's start). Not in the balances. */
+      coming: components["schemas"]["KontoEntry"][];
       /** @description Everyone who shares a group with the caller, by name: whom a payment may go to, also ahead of any game. */
       people: components["schemas"]["Person"][];
       /** @description One per person with any movement, largest first. */

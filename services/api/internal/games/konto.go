@@ -28,6 +28,9 @@ const (
 	KindPayment  = "payment"
 	KindRejected = "rejected"
 	KindChange   = "change"
+	// KindComing is a share of a booked game that is not over yet: not on
+	// the account, only shown (Service.Coming).
+	KindComing = "coming"
 )
 
 // MaxCents is the most one amount may be: 1000 €.
@@ -424,4 +427,28 @@ func (s *Service) entry(ctx context.Context, who string, id int64) (Entry, error
 		return Entry{}, ErrNoEntry
 	}
 	return e, err
+}
+
+// Coming is what email's account will get from booked games that are not
+// over yet (Seb, 2026-12-22: shown before as "kommt nach dem Spiel"): the
+// share each player in owes whoever booked, as Settle will write it, by
+// game and then debtor. Nothing of it is on the account yet.
+func (s *Service) Coming(ctx context.Context, email string) ([]Entry, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT p.email, coalesce(g.booked_by, g.proposed_by), (g.price_cents + g.players / 2) / g.players,
+		       g.id, g.day::text, g.venue_name, g.start_min
+		  FROM games g JOIN game_players p ON p.game_id = g.id
+		 WHERE g.konto AND g.state = 'booked' AND g.settled_at IS NULL AND g.price_cents IS NOT NULL
+		   AND (p.state = 'in' OR p.late_out) AND p.email <> coalesce(g.booked_by, g.proposed_by)
+		   AND $1 IN (p.email, coalesce(g.booked_by, g.proposed_by))
+		 ORDER BY g.day, g.start_min, g.id, p.email`, email)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Entry, error) {
+		e := Entry{Kind: KindComing, By: "app"}
+		err := r.Scan(&e.Debtor, &e.Creditor, &e.Cents, &e.GameID, &e.Day, &e.VenueName, &e.Start)
+		e.Now = e.Cents
+		return e, err
+	})
 }

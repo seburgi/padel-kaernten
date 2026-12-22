@@ -15,6 +15,7 @@ const anna = p("anna@example.at", "Anna");
 const lisa = p("lisa@example.at", "Lisa");
 
 const konto: Konto = {
+  coming: [],
   people: [lisa, seb],
   balances: [{ person: seb, amount: { amount: -2475, currency: "EUR" } }],
   entries: [
@@ -101,6 +102,7 @@ describe("Konto", () => {
   it("lets Seb say a payment never came", async () => {
     const calls: Sent[] = [];
     const theirs: Konto = {
+      coming: [],
       people: [anna],
       balances: [{ person: anna, amount: { amount: -4175, currency: "EUR" } }],
       entries: [{ ...konto.entries[0]!, other: anna, rejected: false, canReject: true }],
@@ -118,7 +120,9 @@ describe("Konto", () => {
   });
 
   it("says when there is nothing yet", async () => {
-    serve({ "GET /api/v1/konto": () => answer(200, { balances: [], entries: [], people: [] }) });
+    serve({
+      "GET /api/v1/konto": () => answer(200, { balances: [], entries: [], people: [], coming: [] }),
+    });
     renderWithQuery(<KontoPage />);
     expect(await screen.findByText(/Noch nichts/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Vorauszahlung/ })).toBeNull();
@@ -143,11 +147,71 @@ describe("Konto", () => {
     expect(screen.getByText("something")).toBeInTheDocument();
   });
 
+  it("shows Seb what tonight's game will put on the account", async () => {
+    const share = (who: typeof anna, cents: number) => ({
+      id: 0,
+      kind: "coming",
+      other: who,
+      amount: { amount: cents, currency: "EUR" },
+      gameId: 11,
+      day: "2026-12-22",
+      start: 1110,
+      venueName: "Padel Ten Villach",
+      by: p("app", "App"),
+      at: "2026-12-22T17:30:00Z",
+      rejected: false,
+      canReject: false,
+    });
+    serve({
+      "GET /api/v1/konto": () =>
+        answer(200, {
+          balances: [],
+          entries: [],
+          people: [anna, lisa],
+          coming: [share(anna, 1350), share(lisa, 1350)],
+        }),
+    });
+    renderWithQuery(<KontoPage />);
+    const coming = await screen.findByRole("region", { name: "Kommt nach dem Spiel" });
+    expect(
+      within(coming).getByRole("link", { name: /22\.12\., Padel Ten Villach/ }),
+    ).toHaveAttribute("href", "/games/11");
+    expect(within(coming).getByText("Anna schuldet dir dann")).toBeInTheDocument();
+    expect(within(coming).getAllByText(/13,50/)).toHaveLength(2);
+    expect(screen.queryByText(/Noch nichts/)).toBeNull();
+  });
+
+  it("tells Anna what she will owe", async () => {
+    serve({
+      "GET /api/v1/konto": () =>
+        answer(200, {
+          ...konto,
+          coming: [
+            {
+              ...konto.entries[0]!,
+              id: 0,
+              kind: "coming",
+              other: seb,
+              amount: { amount: -1350, currency: "EUR" },
+              gameId: undefined,
+              day: undefined,
+              venueName: undefined,
+            },
+          ],
+        }),
+    });
+    renderWithQuery(<KontoPage />);
+    expect(await screen.findByText("Du schuldest Seb dann")).toBeInTheDocument();
+    const coming = screen.getByRole("region", { name: "Kommt nach dem Spiel" });
+    expect(within(coming).getByRole("link", { name: "Spiel" })).toBeInTheDocument();
+  });
+
   it("lets Anna pay Seb ahead, before any game", async () => {
     const calls: Sent[] = [];
     serve(
       {
-        "GET /api/v1/konto": () => answer(200, { balances: [], entries: [], people: [lisa, seb] }),
+        "GET /api/v1/konto": () =>
+          answer(200, { balances: [], entries: [], people: [lisa, seb], coming: [] }),
         "POST /api/v1/konto/payments": () => answer(201, konto.entries[0]),
       },
       calls,

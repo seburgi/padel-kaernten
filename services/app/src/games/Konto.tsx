@@ -42,6 +42,7 @@ export function KontoPage() {
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const balances = konto.data?.balances ?? [];
   const entries = konto.data?.entries ?? [];
+  const coming = konto.data?.coming ?? [];
   return (
     <main>
       <PageHead title="Konto">
@@ -51,7 +52,7 @@ export function KontoPage() {
       {konto.isError && (
         <p className="text-danger-text">Das Konto lässt sich gerade nicht laden.</p>
       )}
-      {konto.data && balances.length === 0 && (
+      {konto.data && balances.length === 0 && coming.length === 0 && (
         <p className={`${card} p-4 text-ink-muted`}>
           Noch nichts. Nach deinem ersten gebuchten Spiel steht hier dein Anteil.
         </p>
@@ -91,6 +92,7 @@ export function KontoPage() {
           Überweisung oder Vorauszahlung eintragen
         </button>
       )}
+      {coming.length > 0 && <Coming coming={coming} />}
       {entries.length > 0 && (
         <section aria-labelledby="moves">
           <h2 id="moves" className="mb-2 font-semibold">
@@ -111,6 +113,50 @@ export function KontoPage() {
         />
       )}
     </main>
+  );
+}
+
+/** Booked games not over yet, by game: what each share will be once the
+ * game is over (Seb, 2026-12-22: "kommt nach dem Spiel"). */
+function Coming({ coming }: { coming: KontoEntry[] }) {
+  const games = new Map<number, KontoEntry[]>();
+  for (const c of coming) games.set(c.gameId ?? 0, [...(games.get(c.gameId ?? 0) ?? []), c]);
+  return (
+    <section aria-labelledby="coming" className="mb-6">
+      <h2 id="coming" className="mb-1 font-semibold">
+        Kommt nach dem Spiel
+      </h2>
+      <p className="mb-2 text-sm text-ink-muted">
+        Gebuchte Spiele, die noch nicht vorbei sind. Die Anteile kommen nach dem Ende aufs Konto.
+      </p>
+      <ul className={`${card} m-0 list-none divide-y divide-line p-0`}>
+        {[...games.entries()].map(([id, lines]) => {
+          const first = lines[0]!;
+          return (
+            <li key={id} className="px-4 py-3">
+              <Link to={`/games/${id}`} className={`${link} font-medium`}>
+                {first.day ? dayLabel(first.day) : "Spiel"}
+                {first.venueName ? `, ${first.venueName}` : ""}
+              </Link>
+              <ul className="m-0 mt-1 list-none p-0">
+                {lines.map((l) => (
+                  <li key={l.other.email} className="flex items-baseline gap-3 text-sm">
+                    <span className="flex-1 text-ink">
+                      {l.amount.amount > 0
+                        ? `${shown(l.other)} schuldet dir dann`
+                        : `Du schuldest ${shown(l.other)} dann`}
+                    </span>
+                    <span className="font-semibold text-ink-muted tabular-nums">
+                      {euros(Math.abs(l.amount.amount))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

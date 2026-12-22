@@ -49,7 +49,8 @@ func TestKontoAPI(t *testing.T) {
 		_ = a.send(who, "PUT", path+"/players/me", `{"answer":"in"}`)
 	}
 	_ = a.send(seb, "PATCH", path, `{"state":"booked"}`)
-	if w := a.do(a.as(anna, "GET", "/api/v1/konto", "")); w.Code != 200 || !strings.HasPrefix(w.Body.String(), `{"balances":[],"entries":[],"people":[{`) ||
+	if w := a.do(a.as(anna, "GET", "/api/v1/konto", "")); w.Code != 200 || !strings.HasPrefix(w.Body.String(), `{"balances":[],"coming":[{"amount":{"amount":-825,"currency":"EUR"}`) ||
+		!strings.Contains(w.Body.String(), `"kind":"coming"`) || !strings.Contains(w.Body.String(), `"entries":[],"people":[{`) ||
 		!strings.Contains(w.Body.String(), `"name":"Seb"`) || strings.Contains(w.Body.String(), anna) {
 		t.Errorf("before the game: %d %s", w.Code, w.Body)
 	}
@@ -57,6 +58,9 @@ func TestKontoAPI(t *testing.T) {
 	// Three days later the game is over: 33 € over four, 8,25 € each to Seb.
 	shift = 3 * 24 * time.Hour
 	w = a.do(a.as(anna, "GET", "/api/v1/konto", ""))
+	if body := w.Body.String(); strings.Contains(body, `"kind":"coming"`) {
+		t.Errorf("still coming once over: %s", body)
+	}
 	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"balances":[{"amount":{"amount":-825,"currency":"EUR"},"person":{"email":"seb@example.at","name":"Seb"}}]`) ||
 		!strings.Contains(body, `"kind":"share"`) || !strings.Contains(body, `"venueName":"Padel Villach"`) {
 		t.Fatalf("anna's account: %d %s", w.Code, body)

@@ -120,6 +120,17 @@ func (h *Handler) GetKonto(w http.ResponseWriter, r *http.Request) {
 	for _, e := range entries {
 		out.Entries = append(out.Entries, entryOut(e, email, k))
 	}
+	coming, err := h.Games.Coming(r.Context(), email)
+	if err != nil {
+		h.internal(w, r, "reading the coming shares", err)
+		return
+	}
+	out.Coming = make([]gen.KontoEntry, 0, len(coming))
+	for _, e := range coming {
+		c := entryOut(e, email, k)
+		c.At = startsAt(games.Game{Day: e.Day, Start: e.Start}).UTC()
+		out.Coming = append(out.Coming, c)
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

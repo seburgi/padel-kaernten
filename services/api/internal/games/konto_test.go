@@ -58,6 +58,18 @@ func TestKonto(t *testing.T) {
 		t.Fatal("who takes part")
 	}
 	each := (*g.PriceCents + 2) / 4
+	// Before the end anna sees what will come: bert, dora and emil, each
+	// a share; bert sees his to anna; carla nothing.
+	if c, err := s.Coming(ctx, anna); err != nil || len(c) != 3 || c[0].Debtor != bert || c[0].Creditor != anna ||
+		c[0].Cents != each || c[0].Kind != games.KindComing || c[0].Day != "2026-10-29" || c[0].GameID != g.ID {
+		t.Errorf("anna's coming: %+v %v", c, err)
+	}
+	if c, _ := s.Coming(ctx, bert); len(c) != 1 || c[0].Creditor != anna {
+		t.Errorf("bert's coming: %+v", c)
+	}
+	if c, _ := s.Coming(ctx, carla); len(c) != 0 {
+		t.Errorf("carla's coming: %+v", c)
+	}
 
 	// Not over yet: nothing on the accounts.
 	if _, bal, err := s.Konto(ctx, bert, 50); err != nil || len(bal) != 0 {

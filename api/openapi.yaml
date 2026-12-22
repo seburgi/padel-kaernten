@@ -2024,8 +2024,16 @@ components:
           description: Whether the app books games by itself.
     Konto:
       type: object
-      required: [balances, entries, people]
+      required: [balances, entries, people, coming]
       properties:
+        coming:
+          type: array
+          description: >-
+            The shares of booked games that are not over yet, as they will go
+            on the account once the game is over (kind coming, id 0, at the
+            game's start). Not in the balances.
+          items:
+            $ref: "#/components/schemas/KontoEntry"
         people:
           type: array
           description: >-

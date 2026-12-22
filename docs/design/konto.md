@@ -51,7 +51,11 @@ decisions are in Seb's doc "Padel: Konto und Buchen ohne Seb".
   person with a balance ("Seb schuldet dir 12 €", "Du schuldest Seb
   24,75 €"), Überwiesen / Erhalten to enter a payment, "Überweisung oder
   Vorauszahlung eintragen" for anyone who shares a group (`Konto.people`),
-  also before any game, and the movements.
+  also before any game, and the movements. Above the movements,
+  "Kommt nach dem Spiel" lists the booked games not over yet with each
+  share they will bring (`Konto.coming`, `Service.Coming`, the same sum
+  Settle writes), not counted in the balances (Seb, 2026-12-22: the
+  account looked empty before the first game ended).
   Mehr shows the sum beside Konto. On a game that is over, the section
   Konto (`GameKontoSection`) lists the shares and expenses with Ändern
   and Ausgabe eintragen.
