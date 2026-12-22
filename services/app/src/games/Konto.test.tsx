@@ -28,6 +28,7 @@ const konto: Konto = {
       at: "2026-12-11T08:00:00Z",
       rejected: true,
       canReject: false,
+      toMe: false,
     },
     {
       id: 1,
@@ -42,6 +43,7 @@ const konto: Konto = {
       at: "2026-12-10T06:30:00Z",
       rejected: false,
       canReject: false,
+      toMe: false,
     },
   ],
 };
@@ -105,7 +107,9 @@ describe("Konto", () => {
       coming: [],
       people: [anna],
       balances: [{ person: anna, amount: { amount: -4175, currency: "EUR" } }],
-      entries: [{ ...konto.entries[0]!, other: anna, rejected: false, canReject: true }],
+      entries: [
+        { ...konto.entries[0]!, other: anna, rejected: false, canReject: true, toMe: true },
+      ],
     };
     serve(
       {
@@ -147,6 +151,65 @@ describe("Konto", () => {
     expect(screen.getByText("something")).toBeInTheDocument();
   });
 
+  it("says in words which way each movement went, as Seb sees it", async () => {
+    const guenther = p("guenther@example.at", "Günther");
+    const michi = p("michi@example.at", "Michi");
+    serve({
+      "GET /api/v1/konto": () =>
+        answer(200, {
+          coming: [],
+          people: [guenther, michi],
+          balances: [
+            { person: michi, amount: { amount: 1350, currency: "EUR" } },
+            { person: guenther, amount: { amount: 0, currency: "EUR" } },
+          ],
+          entries: [
+            {
+              id: 4,
+              kind: "payment",
+              other: guenther,
+              amount: { amount: -1350, currency: "EUR" },
+              by: seb,
+              at: "2026-12-22T19:08:51Z",
+              rejected: false,
+              canReject: false,
+              toMe: true,
+            },
+            {
+              ...konto.entries[1]!,
+              id: 3,
+              other: michi,
+              amount: { amount: 1350, currency: "EUR" },
+              toMe: true,
+            },
+          ],
+        }),
+    });
+    renderWithQuery(<KontoPage />);
+    expect(await screen.findByText("Von Günther erhalten")).toBeInTheDocument();
+    expect(screen.getByText("von dir eingetragen")).toBeInTheDocument();
+    expect(screen.getByText(/Michi schuldet dir das/)).toBeInTheDocument();
+    expect(screen.queryByText(/−/)).toBeNull();
+    // Even with Günther: nothing to enter beside it.
+    const stand = screen.getByRole("list", { name: "Stand" });
+    expect(within(stand).getAllByRole("button")).toHaveLength(1);
+    expect(within(stand).getByRole("button", { name: "Erhalten" })).toBeInTheDocument();
+  });
+
+  it("tells Anna what she paid and what she owes", async () => {
+    serve({
+      "GET /api/v1/konto": () =>
+        answer(200, {
+          ...konto,
+          entries: [{ ...konto.entries[0]!, rejected: false, note: "Dez" }, konto.entries[1]!],
+        }),
+    });
+    renderWithQuery(<KontoPage />);
+    expect(await screen.findByText("An Seb gezahlt: Dez")).toBeInTheDocument();
+    expect(screen.getByText("von dir eingetragen")).toBeInTheDocument();
+    expect(screen.getByText(/Du schuldest das Seb/)).toBeInTheDocument();
+  });
+
   it("shows Seb what tonight's game will put on the account", async () => {
     const share = (who: typeof anna, cents: number) => ({
       id: 0,
@@ -161,6 +224,7 @@ describe("Konto", () => {
       at: "2026-12-22T17:30:00Z",
       rejected: false,
       canReject: false,
+      toMe: true,
     });
     serve({
       "GET /api/v1/konto": () =>

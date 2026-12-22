@@ -49,9 +49,14 @@ decisions are in Seb's doc "Padel: Konto und Buchen ohne Seb".
   geht es sich aus").
 - **Where it shows**: Mehr → Konto (`/konto`, `KontoPage`): one line per
   person with a balance ("Seb schuldet dir 12 €", "Du schuldest Seb
-  24,75 €"), Überwiesen / Erhalten to enter a payment, "Überweisung oder
+  24,75 €"), Überwiesen / Erhalten to enter a payment (none beside an
+  even balance), "Überweisung oder
   Vorauszahlung eintragen" for anyone who shares a group (`Konto.people`),
-  also before any game, and the movements. Above the movements,
+  also before any game, and the movements. Movements carry no plus or
+  minus: the words say which way (`KontoEntry.toMe`): "Von Günther
+  erhalten" / "An Seb gezahlt" with who entered it, and for shares and
+  expenses "Michi schuldet dir das" / "Du schuldest das Seb" (Seb,
+  2026-12-22: signed amounts were "nicht so ganz intuitiv"). Above the movements,
   "Kommt nach dem Spiel" lists the booked games not over yet with each
   share they will bring (`Konto.coming`, `Service.Coming`, the same sum
   Settle writes), not counted in the balances (Seb, 2026-12-22: the

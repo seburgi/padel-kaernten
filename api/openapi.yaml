@@ -2062,8 +2062,14 @@ components:
           $ref: "#/components/schemas/Money"
     KontoEntry:
       type: object
-      required: [id, kind, other, amount, by, at, rejected, canReject]
+      required: [id, kind, other, amount, by, at, rejected, canReject, toMe]
       properties:
+        toMe:
+          type: boolean
+          description: >-
+            Whether the signed-in person is the side that is owed: other
+            owes them this share or expense, or other paid them this money.
+            False when it is the other way round.
         id:
           type: integer
           format: int64

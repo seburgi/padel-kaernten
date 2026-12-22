@@ -68,7 +68,7 @@ func entryOut(e games.Entry, viewer string, k known) gen.KontoEntry {
 		amount = 0
 	}
 	out := gen.KontoEntry{Id: e.ID, Kind: e.Kind, Other: k.person(other), Amount: money(amount), By: k.person(e.By),
-		At: e.At.UTC(), Rejected: e.Rejected,
+		At: e.At.UTC(), Rejected: e.Rejected, ToMe: e.Creditor == viewer,
 		CanReject: e.Kind == games.KindPayment && !e.Rejected && e.Creditor == viewer && e.By != viewer}
 	if e.GameID != 0 {
 		out.GameId = &e.GameID

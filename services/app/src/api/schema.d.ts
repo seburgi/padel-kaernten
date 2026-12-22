@@ -1420,6 +1420,8 @@ export interface components {
       amount: components["schemas"]["Money"];
     };
     KontoEntry: {
+      /** @description Whether the signed-in person is the side that is owed: other owes them this share or expense, or other paid them this money. False when it is the other way round. */
+      toMe: boolean;
       /** Format: int64 */
       id: number;
       /** @description share, expense, payment or rejected; clients tolerate others. */

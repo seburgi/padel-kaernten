@@ -92,7 +92,8 @@ func TestKontoAPI(t *testing.T) {
 	if w := a.do(a.as(anna, "GET", "/api/v1/konto", "")); !strings.Contains(w.Body.String(), `"amount":{"amount":4175`) {
 		t.Errorf("anna's credit: %s", w.Body)
 	}
-	if w := a.do(a.as(seb, "GET", "/api/v1/konto", "")); !strings.Contains(w.Body.String(), `"canReject":true`) {
+	if w := a.do(a.as(seb, "GET", "/api/v1/konto", "")); !strings.Contains(w.Body.String(), `"canReject":true`) ||
+		!strings.Contains(w.Body.String(), `"toMe":true`) {
 		t.Errorf("seb may not reject: %s", w.Body)
 	}
 	reject := fmt.Sprintf("/api/v1/konto/payments/%d/reject", pay.ID)

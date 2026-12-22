@@ -23,7 +23,17 @@ const KIND: Record<string, string> = {
   rejected: "Nicht angekommen",
 };
 
-/** What a movement was, in a line. */
+/** Who owes whom for it, or who entered a payment. */
+function whose(e: KontoEntry): string {
+  if (e.kind === "payment")
+    return e.by.email === e.other.email
+      ? `eingetragen von ${shown(e.other)}`
+      : "von dir eingetragen";
+  return e.toMe ? `${shown(e.other)} schuldet dir das` : `Du schuldest das ${shown(e.other)}`;
+}
+
+/** What a movement was, in a line, from the reader's side: no signs, the
+ * words say which way it goes (Seb, 2026-12-22: "nicht so ganz intuitiv"). */
 function what(e: KontoEntry): string {
   const game = e.day ? `${dayLabel(e.day)}${e.venueName ? `, ${e.venueName}` : ""}` : "";
   switch (e.kind) {
@@ -31,8 +41,10 @@ function what(e: KontoEntry): string {
       return `Anteil am Spiel ${game}`;
     case "expense":
       return `${e.note ?? "Ausgabe"}${game ? ` (Spiel ${game})` : ""}`;
-    case "payment":
-      return e.note ? `Überweisung: ${e.note}` : "Überweisung";
+    case "payment": {
+      const way = e.toMe ? `Von ${shown(e.other)} erhalten` : `An ${shown(e.other)} gezahlt`;
+      return e.note ? `${way}: ${e.note}` : way;
+    }
   }
   return KIND[e.kind] ?? e.kind;
 }
@@ -66,19 +78,21 @@ export function KontoPage() {
               >
                 {balanceText(b.person, b.amount.amount)}
               </span>
-              <button
-                type="button"
-                className={`${quiet} h-9 px-3 text-sm`}
-                onClick={() =>
-                  setTransfer({
-                    person: b.person,
-                    to: b.amount.amount <= 0,
-                    cents: Math.abs(b.amount.amount),
-                  })
-                }
-              >
-                {b.amount.amount > 0 ? "Erhalten" : "Überwiesen"}
-              </button>
+              {b.amount.amount !== 0 && (
+                <button
+                  type="button"
+                  className={`${quiet} h-9 px-3 text-sm`}
+                  onClick={() =>
+                    setTransfer({
+                      person: b.person,
+                      to: b.amount.amount <= 0,
+                      cents: Math.abs(b.amount.amount),
+                    })
+                  }
+                >
+                  {b.amount.amount > 0 ? "Erhalten" : "Überwiesen"}
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -179,16 +193,10 @@ function Entry({ e }: { e: KontoEntry }) {
         <span className={`flex-1 ${e.rejected ? "text-ink-muted line-through" : "text-ink"}`}>
           {what(e)}
         </span>
-        <span
-          className={`font-semibold tabular-nums ${amount < 0 ? "text-danger-text" : "text-ink"}`}
-        >
-          {amount > 0 ? "+" : amount < 0 ? "−" : ""}
-          {euros(Math.abs(amount))}
-        </span>
+        <span className="font-semibold text-ink tabular-nums">{euros(Math.abs(amount))}</span>
       </div>
       <p className="m-0 mt-0.5 text-[13px] text-ink-muted">
-        {e.kind === "share" || e.kind === "expense" ? "mit " : amount > 0 ? "von " : "an "}
-        {shown(e.other)}
+        {whose(e)}
         {e.rejected && " · nicht angekommen"}
         {e.gameId !== undefined && (
           <>
